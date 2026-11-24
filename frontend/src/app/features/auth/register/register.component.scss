@@ -1,0 +1,14 @@
+.match-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: -0.35rem 0 0 0.15rem;
+  color: var(--status-done);
+  font-size: 0.75rem;
+}
+
+.match-indicator mat-icon {
+  width: 1rem;
+  height: 1rem;
+  font-size: 1rem;
+}

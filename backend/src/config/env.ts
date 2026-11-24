@@ -19,7 +19,7 @@ const envSchema = z.object({
   SMTP_FROM: z
     .string()
     .min(1)
-    .default('"Developer Portal" <no-reply@developer-portal.local>'),
+    .default('"DevPortal" <no-reply@developer-portal.local>'),
   CONTACT_RECEIVER_EMAIL: z.string().email().default('chetanpawar8125@gmail.com'),
 });
 

@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DevPortal brand preview</title>
+    <style>
+      body {
+        margin: 0;
+        font-family: Roboto, Arial, sans-serif;
+        color: #0f172a;
+      }
+      section {
+        padding: 32px;
+      }
+      .light {
+        background: #ffffff;
+      }
+      .dark {
+        background: #0f172a;
+        color: #f8fafc;
+      }
+      h1 {
+        margin: 0 0 24px;
+        font-size: 20px;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 28px;
+        align-items: center;
+      }
+      .cell {
+        display: grid;
+        gap: 10px;
+        justify-items: center;
+      }
+      .cell span {
+        font-size: 12px;
+        opacity: 0.75;
+      }
+      img.m16 {
+        width: 16px;
+        height: 16px;
+      }
+      img.m32 {
+        width: 32px;
+        height: 32px;
+      }
+      img.m64 {
+        width: 64px;
+        height: 64px;
+      }
+      img.mono {
+        width: 64px;
+        height: 64px;
+        color: currentColor;
+      }
+      img.full {
+        height: 40px;
+      }
+      img.full-dark {
+        height: 40px;
+      }
+      footer {
+        padding: 20px 32px;
+        font-size: 13px;
+        background: #eef2ff;
+      }
+    </style>
+  </head>
+  <body>
+    <section class="light">
+      <h1>DevPortal brand — light backgrounds</h1>
+      <div class="row">
+        <div class="cell"><img class="m16" src="./logo-mark.svg" alt="Mark 16px" /><span>16px</span></div>
+        <div class="cell"><img class="m32" src="./logo-mark.svg" alt="Mark 32px" /><span>32px</span></div>
+        <div class="cell"><img class="m64" src="./logo-mark.svg" alt="Mark 64px" /><span>64px</span></div>
+        <div class="cell"><img class="full" src="./logo-full.svg" alt="Full logo" /><span>full</span></div>
+        <div class="cell"><img class="mono" src="./logo-mono.svg" alt="Mono logo" /><span>mono</span></div>
+      </div>
+    </section>
+
+    <section class="dark">
+      <h1>DevPortal brand — dark backgrounds</h1>
+      <div class="row">
+        <div class="cell"><img class="m32" src="./logo-mark.svg" alt="Mark 32px" /><span>32px</span></div>
+        <div class="cell"><img class="m64" src="./logo-mark.svg" alt="Mark 64px" /><span>64px</span></div>
+        <div class="cell"><img class="full-dark" src="./logo-full-dark.svg" alt="Full dark logo" /><span>full dark</span></div>
+        <div class="cell"><img class="mono" src="./logo-mono.svg" alt="Mono logo" /><span>mono</span></div>
+        <div class="cell"><img class="m64" src="../../favicon.svg" alt="Favicon" /><span>favicon</span></div>
+      </div>
+    </section>
+
+    <footer>
+      Colours come from <code>src/assets/brand/brand-tokens.scss</code>. Change them there and run
+      <code>npm run icons</code>.
+    </footer>
+  </body>
+</html>

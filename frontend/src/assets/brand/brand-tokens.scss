@@ -1,0 +1,14 @@
+// Single source of truth for DevPortal brand colours.
+// Change a value here and run `npm run icons` to regenerate every SVG/PNG/ICO asset.
+:root {
+  --brand-blue: #2563eb;
+  --brand-violet: #7c3aed;
+  --brand-highlight: #bfdbfe;
+  --brand-ink: #0f172a;
+  --brand-soft: #7c3aed;
+}
+
+html.dark-theme {
+  --brand-ink: #f8fafc;
+  --brand-soft: #c4b5fd;
+}

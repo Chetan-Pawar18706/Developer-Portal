@@ -1,4 +1,5 @@
 @use '@angular/material' as mat;
+@use './assets/brand/brand-tokens';
 @use './styles/landing';
 @use './styles/requirements';
 @use './styles/tasks';
@@ -79,6 +80,30 @@ html.dark-theme {
   -webkit-overflow-scrolling: touch;
 }
 
+.site-header .brand {
+  transition: transform 150ms ease;
+}
+
+.site-header .brand:hover {
+  transform: translateY(-1px);
+}
+
+.site-header .brand .app-logo__mark {
+  transform-box: view-box;
+  transform-origin: 32px 32px;
+}
+
+.site-header .brand:hover .app-logo__mark {
+  transform: rotate(-4deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-header .brand:hover,
+  .site-header .brand:hover .app-logo__mark {
+    transform: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -142,16 +167,6 @@ a {
   font-size: 1.1rem;
   font-weight: 700;
   letter-spacing: -0.01em;
-}
-
-.auth-brand-mark {
-  display: grid;
-  place-items: center;
-  width: 2.25rem;
-  height: 2.25rem;
-  border-radius: 0.7rem;
-  background: var(--mat-sys-primary);
-  color: var(--mat-sys-on-primary);
 }
 
 .auth-card {
@@ -265,6 +280,192 @@ a {
 
 .auth-footer a:hover {
   text-decoration: underline;
+}
+
+/* Auth form surfaces (shared by login, register and password recovery) */
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.auth-heading h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1.8rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.auth-heading p {
+  margin: 0;
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.auth-field {
+  display: flex;
+  flex-direction: column;
+}
+
+.auth-field-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.field-label {
+  margin-bottom: 0.4rem;
+  color: var(--mat-sys-on-surface);
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+
+.auth-field mat-icon[matPrefix] {
+  margin-right: 0.5rem;
+  color: var(--mat-sys-primary);
+}
+
+.field-error {
+  margin: -0.35rem 0 0 0.15rem;
+  color: var(--status-blocked);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.inline-link {
+  margin-bottom: 0.4rem;
+  color: var(--mat-sys-primary);
+  font-size: 0.78rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.inline-link:hover {
+  text-decoration: underline;
+}
+
+.auth-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--status-blocked-border);
+  border-radius: 0.7rem;
+  background: var(--status-blocked-bg);
+  color: var(--status-blocked);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.auth-alert mat-icon {
+  width: 1.15rem;
+  height: 1.15rem;
+  font-size: 1.15rem;
+  flex-shrink: 0;
+  margin-top: 0.05rem;
+}
+
+.auth-submit {
+  min-height: 2.9rem;
+  margin-top: 0.35rem;
+  border-radius: 0.85rem;
+  font-weight: 600;
+  box-shadow: 0 0.6rem 1.4rem color-mix(in srgb, var(--mat-sys-primary) 26%, transparent);
+  transition: transform 120ms ease;
+}
+
+.auth-submit:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+
+.auth-submit:active:not(:disabled) {
+  transform: translateY(0) scale(0.99);
+}
+
+.auth-footer-link {
+  display: flex;
+  justify-content: center;
+  gap: 0.35rem;
+  margin-top: 1rem;
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 0.82rem;
+}
+
+.auth-footer-link a {
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.auth-footer-link a:hover {
+  text-decoration: underline;
+}
+
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--mat-sys-on-surface);
+  -webkit-box-shadow: 0 0 0 1000px var(--mat-sys-surface-container-low) inset;
+  caret-color: var(--mat-sys-on-surface);
+}
+
+@keyframes auth-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes auth-shake {
+  20% {
+    transform: translateX(-6px);
+  }
+  40% {
+    transform: translateX(5px);
+  }
+  60% {
+    transform: translateX(-4px);
+  }
+  80% {
+    transform: translateX(3px);
+  }
+}
+
+.auth-form > * {
+  animation: auth-rise 420ms ease both;
+}
+
+.auth-form > :nth-child(2) {
+  animation-delay: 60ms;
+}
+
+.auth-form > :nth-child(3) {
+  animation-delay: 120ms;
+}
+
+.auth-form > :nth-child(n + 4) {
+  animation-delay: 180ms;
+}
+
+.shake {
+  animation: auth-shake 300ms ease !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-form > *,
+  .shake {
+    animation: none !important;
+  }
+
+  .auth-submit:hover:not(:disabled),
+  .auth-submit:active:not(:disabled) {
+    transform: none;
+  }
 }
 
 /* Snackbar */

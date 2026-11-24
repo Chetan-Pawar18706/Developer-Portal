@@ -1,0 +1,56 @@
+<div class="auth-split">
+  <aside class="brand-panel">
+    <div class="brand-grid" aria-hidden="true"></div>
+
+    <div class="brand-inner">
+      <app-logo variant="full" size="lg" />
+
+      <h1>{{ headline() }}</h1>
+      <p class="brand-lead">{{ subtext() }}</p>
+
+      <div class="showcase" aria-hidden="true">
+        <div class="layer kanban">
+          <span class="layer-title">Sprint board</span>
+          <span class="kanban-row"><i class="dot blue"></i> Requirements</span>
+          <span class="kanban-row"><i class="dot violet"></i> In progress</span>
+          <span class="kanban-row muted">3 tasks ready for review</span>
+        </div>
+        <div class="layer toast">
+          <mat-icon>notifications_active</mat-icon>
+          <span>Requirement approved</span>
+        </div>
+        <div class="layer terminal">
+          <span class="terminal-path">~/devportal</span>
+          <code>git push origin main</code>
+        </div>
+      </div>
+
+      <ul class="trust">
+        <li><mat-icon>lock_outline</mat-icon> Private client workspaces</li>
+        <li><mat-icon>groups</mat-icon> Role-aware access</li>
+        <li><mat-icon>bolt</mat-icon> Live project updates</li>
+      </ul>
+    </div>
+  </aside>
+
+  <main class="form-side">
+    <button
+      mat-icon-button
+      type="button"
+      class="theme-toggle"
+      [attr.aria-label]="theme.dark() ? 'Switch to light theme' : 'Switch to dark theme'"
+      (click)="theme.toggle()"
+    >
+      <mat-icon>{{ theme.dark() ? 'light_mode' : 'dark_mode' }}</mat-icon>
+    </button>
+
+    <a class="back-home" routerLink="/">
+      <mat-icon>arrow_back</mat-icon>
+      Back to home
+    </a>
+
+    <section class="card-shell" aria-label="Account form">
+      <ng-content />
+    </section>
+  </main>
+</div>

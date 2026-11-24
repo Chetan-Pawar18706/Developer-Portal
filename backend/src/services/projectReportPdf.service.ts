@@ -1,5 +1,6 @@
 import { Types } from 'mongoose';
 import PDFDocument from 'pdfkit';
+import { DEVPORTAL_LOGO_DATA_URL } from '../assets/brand-logo';
 import { Issue, ISSUE_STATUSES } from '../models/issue.model';
 import { Project } from '../models/project.model';
 import { Task } from '../models/task.model';
@@ -16,6 +17,10 @@ function label(value: string): string {
   return value
     .replace(/_/g, ' ')
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function brandLogoBuffer(): Buffer {
+  return Buffer.from(DEVPORTAL_LOGO_DATA_URL.slice(DEVPORTAL_LOGO_DATA_URL.indexOf(',') + 1), 'base64');
 }
 
 function text(value: unknown): string {
@@ -60,6 +65,11 @@ export async function buildProjectReportPdf(projectId: string): Promise<Buffer> 
     doc.on('error', reject);
 
     let y = 45;
+    doc.image(brandLogoBuffer(), 45, y, { width: 26 });
+    doc.font('Helvetica-Bold').fontSize(16).fillColor('#0f172a').text('DevPortal', 77, y + 4);
+    doc.fillColor('#000000');
+    y += 34;
+
     const ensureSpace = (height: number): void => {
       if (y + height > PAGE_BOTTOM) {
         doc.addPage();

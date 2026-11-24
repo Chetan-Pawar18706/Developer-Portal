@@ -24,16 +24,6 @@
   border-bottom: 1px solid var(--mat-sys-outline-variant);
 }
 
-.brand-mark {
-  display: grid;
-  place-items: center;
-  width: 2.4rem;
-  height: 2.4rem;
-  border-radius: 0.75rem;
-  background: var(--mat-sys-primary);
-  color: var(--mat-sys-on-primary);
-}
-
 .brand-copy {
   display: flex;
   flex-direction: column;

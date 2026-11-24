@@ -1,4 +1,5 @@
 import nodemailer, { type Transporter } from 'nodemailer';
+import { DEVPORTAL_LOGO_DATA_URL } from '../assets/brand-logo';
 import { env } from '../config/env';
 
 export interface NotificationEmailInput {
@@ -70,8 +71,8 @@ export function renderNotificationEmail(input: {
     <div style="margin:0;padding:24px;background:#f4f6f8;font-family:Arial,sans-serif;color:#1f2937;">
       <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:12px;overflow:hidden;">
         <tr>
-          <td style="padding:20px 24px;background:#1d4ed8;color:#ffffff;font-size:20px;font-weight:700;">
-            Developer Portal
+          <td style="padding:18px 24px;background:#1d4ed8;color:#ffffff;font-size:20px;font-weight:700;">
+            <img src="${DEVPORTAL_LOGO_DATA_URL}" alt="DevPortal" width="28" height="28" style="display:inline-block;vertical-align:middle;margin-right:10px;border-radius:8px;" />DevPortal
           </td>
         </tr>
         <tr>

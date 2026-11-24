@@ -30,6 +30,30 @@
               {
                 "glob": "**/*",
                 "input": "public"
+              },
+              {
+                "glob": "**/*",
+                "input": "src/assets"
+              },
+              {
+                "glob": "favicon.ico",
+                "input": "src"
+              },
+              {
+                "glob": "favicon.svg",
+                "input": "src"
+              },
+              {
+                "glob": "apple-touch-icon.png",
+                "input": "src"
+              },
+              {
+                "glob": "site.webmanifest",
+                "input": "src"
+              },
+              {
+                "glob": "og-image.png",
+                "input": "src/assets"
               }
             ],
             "styles": [

@@ -42,6 +42,7 @@ import { OfflineService } from '../../core/services/offline.service';
 import { RealtimeService } from '../../core/services/realtime.service';
 import { SearchService } from '../../core/services/search.service';
 import { ThemeService } from '../../core/services/theme.service';
+import { LogoComponent } from '../components/logo/logo.component';
 import { UserAvatarComponent } from '../components/user-avatar/user-avatar.component';
 
 interface NavItem {
@@ -119,6 +120,7 @@ const NAV_ITEMS: readonly NavItem[] = [
     MatTooltipModule,
     MatDividerModule,
     UserAvatarComponent,
+    LogoComponent,
   ],
   templateUrl: './main-layout.component.html',
   styleUrl: './main-layout.component.scss',

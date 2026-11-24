@@ -5,6 +5,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
 import { ThemeService } from '../../../core/services/theme.service';
+import { LogoComponent } from '../../../shared/components/logo/logo.component';
 import { CONTACT_INFO } from '../contact-info';
 
 @Component({
@@ -17,6 +18,7 @@ import { CONTACT_INFO } from '../contact-info';
     MatButtonModule,
     MatIconModule,
     MatTooltipModule,
+    LogoComponent,
   ],
   templateUrl: './public-shell.component.html',
   styleUrl: './public-shell.component.scss',

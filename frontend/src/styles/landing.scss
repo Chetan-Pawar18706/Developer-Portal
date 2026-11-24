@@ -3,6 +3,7 @@ app-landing {
 
   .landing {
     --landing-max: 76rem;
+    --nav-height: 4.5rem;
     min-height: 100dvh;
     overflow-x: clip;
     background:
@@ -49,7 +50,7 @@ app-landing {
     align-items: center;
     gap: 2rem;
     width: min(var(--landing-max), 100%);
-    min-height: 4.5rem;
+    min-height: var(--nav-height);
     margin: 0 auto;
     padding: 0 1.5rem;
   }
@@ -60,29 +61,6 @@ app-landing {
     gap: 0.65rem;
     color: var(--mat-sys-on-surface);
     text-decoration: none;
-  }
-
-  .brand-mark {
-    display: grid;
-    place-items: center;
-    width: 2.35rem;
-    height: 2.35rem;
-    border-radius: 0.75rem;
-    background: linear-gradient(135deg, var(--mat-sys-primary), var(--mat-sys-tertiary));
-    color: var(--mat-sys-on-primary);
-    box-shadow: 0 0.5rem 1.4rem color-mix(in srgb, var(--mat-sys-primary) 30%, transparent);
-  }
-
-  .brand-mark mat-icon {
-    width: 1.35rem;
-    height: 1.35rem;
-    font-size: 1.35rem;
-  }
-
-  .brand-name {
-    font-size: 1.1rem;
-    font-weight: 700;
-    letter-spacing: -0.02em;
   }
 
   .site-nav {

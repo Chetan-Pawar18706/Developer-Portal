@@ -1,0 +1,248 @@
+:host {
+  display: block;
+  min-height: 100dvh;
+}
+
+.auth-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  min-height: 100dvh;
+  background: var(--mat-sys-surface);
+}
+
+.brand-panel {
+  position: relative;
+  overflow: hidden;
+  padding: clamp(2rem, 5vw, 4.5rem);
+  color: #fff;
+  background:
+    radial-gradient(circle at 12% 8%, rgb(255 255 255 / 22%), transparent 34%),
+    radial-gradient(circle at 92% 82%, rgb(255 255 255 / 16%), transparent 38%),
+    linear-gradient(150deg, var(--brand-blue), var(--brand-violet));
+}
+
+.brand-grid {
+  position: absolute;
+  inset: 0;
+  opacity: 0.38;
+  background-image: radial-gradient(rgb(255 255 255 / 34%) 1px, transparent 1px);
+  background-size: 1.25rem 1.25rem;
+}
+
+.brand-inner {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: calc(100dvh - 9rem);
+  max-width: 34rem;
+}
+
+.brand-inner h1 {
+  margin: 2rem 0 0.65rem;
+  font-size: clamp(2.25rem, 4vw, 3.4rem);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.045em;
+}
+
+.brand-lead {
+  max-width: 27rem;
+  margin: 0;
+  font-size: 1.05rem;
+  line-height: 1.6;
+  color: rgb(255 255 255 / 86%);
+}
+
+.showcase {
+  position: relative;
+  height: 13rem;
+  margin: 2.25rem 0 1.75rem;
+  perspective: 800px;
+  animation: float 5s ease-in-out infinite;
+  will-change: transform;
+}
+
+.layer {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid rgb(255 255 255 / 28%);
+  border-radius: 1rem;
+  background: rgb(255 255 255 / 14%);
+  box-shadow: 0 1.25rem 2.5rem rgb(15 23 42 / 24%);
+  transform-style: preserve-3d;
+  color: #fff;
+}
+
+.kanban {
+  top: 0.5rem;
+  left: 0.5rem;
+  width: 14rem;
+  transform: translateZ(0) rotate(-4deg);
+}
+
+.layer-title {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.kanban-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.8rem;
+}
+
+.kanban-row.muted {
+  color: rgb(255 255 255 / 68%);
+}
+
+.dot {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: #93c5fd;
+}
+
+.dot.violet {
+  background: #c4b5fd;
+}
+
+.toast {
+  top: 4.25rem;
+  right: 0;
+  flex-direction: row;
+  align-items: center;
+  width: 13rem;
+  font-size: 0.82rem;
+  transform: translateZ(42px) rotate(3deg);
+}
+
+.terminal {
+  bottom: 0;
+  left: 3rem;
+  width: 15rem;
+  font-size: 0.78rem;
+  transform: translateZ(-28px) rotate(2deg);
+}
+
+.terminal-path {
+  font-size: 0.68rem;
+  color: rgb(255 255 255 / 65%);
+}
+
+.terminal code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.trust {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8rem;
+  color: rgb(255 255 255 / 88%);
+}
+
+.trust li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.trust mat-icon {
+  width: 1rem;
+  height: 1rem;
+  font-size: 1rem;
+}
+
+.form-side {
+  position: relative;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1.25rem;
+  padding: clamp(2rem, 5vw, 4rem) 1.25rem;
+}
+
+.theme-toggle {
+  position: absolute;
+  top: 1.25rem;
+  right: 1.5rem;
+}
+
+.back-home {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 0.85rem;
+  text-decoration: none;
+}
+
+.back-home mat-icon {
+  width: 1rem;
+  height: 1rem;
+  font-size: 1rem;
+}
+
+.card-shell {
+  width: min(27.5rem, 100%);
+  padding: clamp(1.5rem, 3vw, 2.25rem);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 1.25rem;
+  background: var(--mat-sys-surface-container-low);
+  box-shadow: 0 1.5rem 3.5rem color-mix(in srgb, var(--mat-sys-shadow) 18%, transparent);
+}
+
+@keyframes float {
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+@media (max-width: 1023px) {
+  .auth-split {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .brand-panel {
+    padding: 1.1rem 1.25rem;
+  }
+
+  .brand-inner {
+    min-height: 0;
+  }
+
+  .brand-inner h1,
+  .brand-lead,
+  .showcase,
+  .trust {
+    display: none;
+  }
+
+  .form-side {
+    flex: 1;
+    padding: 1.5rem 1rem 2.5rem;
+  }
+
+  .theme-toggle {
+    top: 0.35rem;
+    right: 0.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .showcase {
+    animation: none;
+    will-change: auto;
+  }
+}

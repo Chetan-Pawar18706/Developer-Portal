@@ -1,0 +1,81 @@
+@switch (variant()) {
+  @case ('full') {
+    <svg width="230" height="64" viewBox="0 0 230 64" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient [attr.id]="gradientId" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0" style="stop-color: var(--brand-blue)" />
+          <stop offset="1" style="stop-color: var(--brand-violet)" />
+        </linearGradient>
+      </defs>
+      <g class="app-logo__mark">
+        <rect x="1" y="1" width="62" height="62" rx="17" [attr.fill]="gradientFill()" />
+        <path
+          d="M13 22c2-6 7-10 13-11"
+          fill="none"
+          style="stroke: var(--brand-highlight)"
+          stroke-opacity=".55"
+          stroke-width="2.5"
+          stroke-linecap="round"
+        />
+        <path
+          d="M19 45V31a13 13 0 0 1 26 0v14"
+          fill="none"
+          stroke="#fff"
+          stroke-width="5.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+        <path d="M25 34h14" stroke="#fff" stroke-width="4" stroke-linecap="round" />
+        <circle cx="25" cy="34" r="3.4" fill="#fff" />
+        <circle cx="39" cy="34" r="3.4" fill="#fff" />
+      </g>
+      <text x="80" y="40" font-family="Roboto, Arial, sans-serif" style="font-size: var(--logo-font-size)" letter-spacing="-.6">
+        <tspan font-weight="700" style="fill: var(--brand-ink)">Dev</tspan>
+        <tspan font-weight="400" style="fill: var(--brand-soft)">Portal</tspan>
+      </text>
+    </svg>
+  }
+  @case ('mono') {
+    <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+      <g class="app-logo__mark" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="3" width="58" height="58" rx="15" stroke-width="3" />
+        <path d="M19 45V31a13 13 0 0 1 26 0v14" stroke-width="5.5" />
+        <path d="M25 34h14" stroke-width="4" />
+        <circle cx="25" cy="34" r="3.4" fill="currentColor" stroke="none" />
+        <circle cx="39" cy="34" r="3.4" fill="currentColor" stroke="none" />
+      </g>
+    </svg>
+  }
+  @default {
+    <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient [attr.id]="gradientId" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0" style="stop-color: var(--brand-blue)" />
+          <stop offset="1" style="stop-color: var(--brand-violet)" />
+        </linearGradient>
+      </defs>
+      <g class="app-logo__mark">
+        <rect x="1" y="1" width="62" height="62" rx="17" [attr.fill]="gradientFill()" />
+        <path
+          d="M13 22c2-6 7-10 13-11"
+          fill="none"
+          style="stroke: var(--brand-highlight)"
+          stroke-opacity=".55"
+          stroke-width="2.5"
+          stroke-linecap="round"
+        />
+        <path
+          d="M19 45V31a13 13 0 0 1 26 0v14"
+          fill="none"
+          stroke="#fff"
+          stroke-width="5.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+        <path d="M25 34h14" stroke="#fff" stroke-width="4" stroke-linecap="round" />
+        <circle cx="25" cy="34" r="3.4" fill="#fff" />
+        <circle cx="39" cy="34" r="3.4" fill="#fff" />
+      </g>
+    </svg>
+  }
+}
