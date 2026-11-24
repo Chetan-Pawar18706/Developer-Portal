@@ -64,15 +64,24 @@ covers it.
 | TC-31 | Search | Search projects, tasks and requirements with a common keyword. | Only documents the caller may access are returned. | Backend `search.service.test.ts` |
 | TC-32 | Notifications | Mark one notification read, then mark all read. | Read flags update and unread count decreases. | Backend `notification.routes.test.ts` |
 | TC-33 | Avatar viewer | Open another user's profile and click their picture. | Full-size viewer opens; clicking outside or pressing `Esc` closes it. | Frontend developer-profile component |
+| TC-34 | Contact | Submit a valid public message from a signed-out browser. | `201`, message is saved with `status: new`, and `ip`/`userAgent` are absent from the public response. | Backend `contact.routes.test.ts` |
+| TC-35 | Contact | Submit short/invalid name, email, subject and message. | `422` with field details; nothing is saved. | Backend `contact.routes.test.ts` |
+| TC-36 | Contact | Fill the `website` honeypot, then submit text containing `<script>`. | Honeypot returns `201` without saving; real text is sanitized before storage. | Backend `contact.routes.test.ts` |
+| TC-37 | Contact | POST six messages from the same IP inside 15 minutes. | First five succeed; the sixth returns `429` with the standard error envelope. | Backend `contact.routes.test.ts` |
+| TC-38 | Contact | Admin lists messages with `?status=new` and patches one to `resolved`. | Paginated admin data is returned; status updates persist and include request metadata. | Backend `contact.routes.test.ts` |
+| TC-39 | Contact | Non-admin calls the list and status endpoints. | Both return `403`. | Backend `contact.routes.test.ts` |
+| TC-40 | Contact form | Submit an empty/short form in Angular. | Inline errors appear and no HTTP request is sent. | Frontend `contact.component.spec.ts` |
+| TC-41 | Contact form | Submit valid data, then simulate a server failure. | Success snackbar and form reset; failure keeps values and shows the error snackbar. | Frontend `contact.component.spec.ts` |
+| TC-42 | Public pages | Open `/about` and `/contact` with no session. | Both render inside the public shell; no auth guard redirects and the Contact side panel shows `chetanpawar8125@gmail.com`. | Frontend `public.routes.spec.ts` |
 
 ## Automated suite inventory
 
 | Layer | Files | Focus |
 | --- | --- | --- |
-| Backend routes | `auth.test.ts`, `user.test.ts`, `security.test.ts`, `health.test.ts`, `comment.routes.test.ts`, `file.routes.test.ts`, `issue.routes.test.ts`, `notification.routes.test.ts` | HTTP status codes, cookies, validation, role/project gates, internal visibility. |
+| Backend routes | `auth.test.ts`, `user.test.ts`, `security.test.ts`, `health.test.ts`, `comment.routes.test.ts`, `file.routes.test.ts`, `issue.routes.test.ts`, `notification.routes.test.ts`, `contact.routes.test.ts` | HTTP status codes, cookies, validation, role/project gates, internal visibility, public contact limits and admin triage. |
 | Backend services | `project.service.test.ts`, `requirement.service.test.ts`, `task.service.test.ts`, `sign-off.service.test.ts`, `search.service.test.ts`, `dashboard.service.test.ts`, `storage.service.test.ts` | Business rules, aggregation, path-traversal rejection. |
 | Backend realtime | `socket.server.test.ts` | Room isolation, membership revalidation, live updates. |
-| Frontend | `app.spec.ts`, `landing.component.spec.ts`, `role.guard.spec.ts`, `auth.service.spec.ts`, `auth.interceptor.spec.ts`, `task.store.spec.ts`, `profile.service.spec.ts`, `user-avatar.component.spec.ts` | Guards, token flow, store optimistic updates, profile API, avatar URL resolution and broken-image fallback. |
+| Frontend | `app.spec.ts`, `landing.component.spec.ts`, `role.guard.spec.ts`, `auth.service.spec.ts`, `auth.interceptor.spec.ts`, `task.store.spec.ts`, `profile.service.spec.ts`, `user-avatar.component.spec.ts`, `contact.component.spec.ts`, `public.routes.spec.ts` | Guards, token flow, store optimistic updates, profile API, avatar URL resolution, public contact validation/submission states and unauthenticated public routing. |
 
 ## Manual smoke test
 
@@ -87,6 +96,16 @@ To check the profile flow:
 3. Sign in as another user and open a project's **Team** list.
 4. Click a member name to open the public developer profile.
 5. Click the profile picture to open the full-size viewer.
+
+To check the public pages and contact flow:
+
+1. Sign out (or use a private window), then open `/about` and `/contact`.
+2. Confirm the header/footer About and Contact links work and the active link is highlighted.
+3. Submit a short invalid form to see inline errors, then submit a valid message.
+4. Sign in as admin and open `/admin/contact-messages`; read the message and set it to
+   `resolved`.
+5. Submit six valid messages from the same browser within 15 minutes and confirm the sixth
+   is rate limited.
 
 `SECURITY_REVIEW.md` documents the security audit, dependency-audit results and hardening
 decisions.

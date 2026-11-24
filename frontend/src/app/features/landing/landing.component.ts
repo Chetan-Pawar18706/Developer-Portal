@@ -1,10 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { RouterLink } from '@angular/router';
+import { RouterLink, RouterLinkActive } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { ThemeService } from '../../core/services/theme.service';
+import { CONTACT_INFO } from '../public/contact-info';
 
 interface Feature {
   icon: string;
@@ -123,7 +124,7 @@ const ROLES: readonly RoleCard[] = [
 @Component({
   selector: 'app-landing',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, MatButtonModule, MatIconModule, MatTooltipModule],
+  imports: [RouterLink, RouterLinkActive, MatButtonModule, MatIconModule, MatTooltipModule],
   templateUrl: './landing.component.html',
   styleUrl: './landing.component.scss',
 })
@@ -132,6 +133,8 @@ export class LandingComponent {
   readonly theme = inject(ThemeService);
 
   readonly isLoggedIn = this.auth.isLoggedIn;
+  readonly menuOpen = signal(false);
+  readonly contact = CONTACT_INFO;
   readonly primaryRoute = computed(() => (this.isLoggedIn() ? '/dashboard' : '/auth/register'));
   readonly primaryLabel = computed(() =>
     this.isLoggedIn() ? 'Open dashboard' : 'Start a project',
@@ -141,4 +144,12 @@ export class LandingComponent {
   readonly steps = STEPS;
   readonly roles = ROLES;
   readonly year = new Date().getFullYear();
+
+  toggleMenu(): void {
+    this.menuOpen.update((open) => !open);
+  }
+
+  closeMenu(): void {
+    this.menuOpen.set(false);
+  }
 }

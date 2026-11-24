@@ -1,0 +1,145 @@
+<section class="contact-page" aria-labelledby="contact-title">
+  <header class="page-header">
+    <span class="eyebrow">Contact Us</span>
+    <h1 id="contact-title">Let’s talk about your project.</h1>
+    <p>Send a message and our team will get back to you at the address you provide.</p>
+  </header>
+
+  <div class="contact-layout">
+    <mat-card appearance="outlined" class="form-card">
+      <mat-card-header>
+        <mat-card-title>Send us a message</mat-card-title>
+        <mat-card-subtitle>All fields are required.</mat-card-subtitle>
+      </mat-card-header>
+
+      <mat-card-content>
+        @if (loading()) {
+          <mat-progress-bar mode="indeterminate" aria-label="Sending message" />
+        }
+
+        <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+          <mat-form-field appearance="outline" class="full-width">
+            <mat-label>Your name</mat-label>
+            <input
+              matInput
+              formControlName="name"
+              autocomplete="name"
+              aria-label="Your name"
+              [attr.aria-invalid]="hasError('name')"
+            />
+            @if (hasError('name')) {
+              <mat-error>{{ errorFor('name') }}</mat-error>
+            }
+          </mat-form-field>
+
+          <mat-form-field appearance="outline" class="full-width">
+            <mat-label>Email address</mat-label>
+            <input
+              matInput
+              type="email"
+              formControlName="email"
+              autocomplete="email"
+              aria-label="Email address"
+              [attr.aria-invalid]="hasError('email')"
+            />
+            @if (hasError('email')) {
+              <mat-error>{{ errorFor('email') }}</mat-error>
+            }
+          </mat-form-field>
+
+          <mat-form-field appearance="outline" class="full-width">
+            <mat-label>Subject</mat-label>
+            <input
+              matInput
+              formControlName="subject"
+              aria-label="Subject"
+              [attr.aria-invalid]="hasError('subject')"
+            />
+            @if (hasError('subject')) {
+              <mat-error>{{ errorFor('subject') }}</mat-error>
+            }
+          </mat-form-field>
+
+          <mat-form-field appearance="outline" class="full-width">
+            <mat-label>Message</mat-label>
+            <textarea
+              matInput
+              formControlName="message"
+              rows="6"
+              aria-label="Message"
+              [attr.aria-invalid]="hasError('message')"
+            ></textarea>
+            <mat-hint>Tell us a little about what you need.</mat-hint>
+            @if (hasError('message')) {
+              <mat-error>{{ errorFor('message') }}</mat-error>
+            }
+          </mat-form-field>
+
+          <div class="honeypot" aria-hidden="true">
+            <label for="contact-website">Leave this field empty</label>
+            <input
+              id="contact-website"
+              type="text"
+              formControlName="website"
+              tabindex="-1"
+              autocomplete="off"
+            />
+          </div>
+
+          <button mat-flat-button type="submit" class="submit-button" [disabled]="loading()">
+            @if (loading()) {
+              <mat-icon class="spin">progress_activity</mat-icon>
+            } @else {
+              <mat-icon>send</mat-icon>
+            }
+            <span>{{ loading() ? 'Sending…' : 'Send message' }}</span>
+          </button>
+        </form>
+      </mat-card-content>
+    </mat-card>
+
+    <aside class="details-card" aria-labelledby="details-title">
+      <mat-card appearance="outlined">
+        <mat-card-header>
+          <mat-card-title id="details-title">Contact details</mat-card-title>
+          <mat-card-subtitle>Prefer a direct message? Reach us here.</mat-card-subtitle>
+        </mat-card-header>
+        <mat-card-content>
+          <ul class="details-list">
+            <li>
+              <span class="detail-icon"><mat-icon>mail</mat-icon></span>
+              <div>
+                <strong>Email</strong>
+                <a [href]="'mailto:' + contact.email">{{ contact.email }}</a>
+              </div>
+            </li>
+            <li>
+              <span class="detail-icon"><mat-icon>call</mat-icon></span>
+              <div>
+                <strong>Phone</strong>
+                <span>{{ contact.phone }}</span>
+              </div>
+            </li>
+            <li>
+              <span class="detail-icon"><mat-icon>location_on</mat-icon></span>
+              <div>
+                <strong>Address</strong>
+                <span>{{ contact.address }}</span>
+                <a [href]="contact.mapUrl" target="_blank" rel="noopener noreferrer"
+                  >View on map <mat-icon>open_in_new</mat-icon></a
+                >
+              </div>
+            </li>
+            <li>
+              <span class="detail-icon"><mat-icon>schedule</mat-icon></span>
+              <div>
+                <strong>Working hours</strong>
+                <span>{{ contact.workingHours }}</span>
+              </div>
+            </li>
+          </ul>
+        </mat-card-content>
+      </mat-card>
+    </aside>
+  </div>
+</section>

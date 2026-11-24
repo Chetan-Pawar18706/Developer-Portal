@@ -7,10 +7,16 @@ import { getErrorMessage } from '../../shared/utils/http-error';
 
 const SILENT_ENDPOINTS = ['/auth/refresh', '/auth/logout'];
 
+/** Public contact errors are shown by the form itself, not by the global snackbar. */
+function isPublicContactRequest(req: { method: string; url: string }): boolean {
+  return req.method === 'POST' && /\/contact\/?(?:\?|$)/.test(req.url);
+}
+
 export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const snackBar = inject(MatSnackBar);
   const router = inject(Router);
-  const silent = SILENT_ENDPOINTS.some((endpoint) => req.url.includes(endpoint));
+  const silent =
+    SILENT_ENDPOINTS.some((endpoint) => req.url.includes(endpoint)) || isPublicContactRequest(req);
 
   return next(req).pipe(
     catchError((error: unknown) => {

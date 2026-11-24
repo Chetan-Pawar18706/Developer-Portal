@@ -40,6 +40,9 @@ their own projects, and internal comments/files are never returned to clients.
   real-time updates over Socket.IO.
 - File exchange: multi-file upload, folder metadata, internal/private flag, previews,
   downloads and version history. Paths stay private on the server.
+- Public **About Us** and **Contact Us** pages (no login required): mission, feature and
+  role walkthroughs, tech stack, editable team placeholders, a validated enquiry form with
+  honeypot/rate limiting, and admin contact-message triage at `/admin/contact-messages`.
 - Dashboards, PM workload, issue aging, project health, search and notifications.
 - Angular Material UI, lazy-loaded routes, signals, typed reactive forms, charts and a
   rich-text editor.
@@ -103,6 +106,7 @@ Backend variables are validated at startup in `backend/src/config/env.ts`. Never
 | `SMTP_USER` | No | `your-smtp-user` | SMTP username |
 | `SMTP_PASS` | No | `your-smtp-password` | SMTP password |
 | `SMTP_FROM` | No | `"Developer Portal" <no-reply@developer-portal.local>` | From header |
+| `CONTACT_RECEIVER_EMAIL` | No | `chetanpawar8125@gmail.com` | Inbox that receives notifications from the public Contact Us form |
 | `SEED_ADMIN_PASSWORD` | No | script default | Optional seed password override (development only) |
 | `SEED_PM_PASSWORD` | No | script default | Optional seed password override (development only) |
 | `SEED_DEVELOPER_PASSWORD` | No | script default | Optional seed password override (development only) |
@@ -191,7 +195,8 @@ Developer-Portal/
 │   │   ├── core/          auth, HTTP interceptors, guards, models, services
 │   │   ├── shared/        reusable components, directives, pipes, utilities
 │   │   └── features/      auth, dashboard, projects, requirements, tasks, issues,
-│   │                      communication, files, profile, admin
+│   │                      communication, files, profile, public (About/Contact), admin
+│   │                      (including contact-message triage)
 │   ├── src/environments/  API and socket URLs
 │   └── package.json
 ├── SECURITY_REVIEW.md
@@ -205,12 +210,14 @@ All endpoints are mounted under `/api`. Success responses use
 `{ "success": true, "data": ..., "message": ... }`; list responses use
 `{ data, total, page, limit }` inside `data`. Errors use the same envelope with
 `success: false`. Query parameters support pagination, sorting and filtering. Requests
-require a Bearer access token except the public auth, health and stored-avatar routes;
-the refresh cookie is sent automatically with `credentials: include`.
+require a Bearer access token except the public auth, health, stored-avatar and
+`POST /api/contact` routes; the refresh cookie is sent automatically with
+`credentials: include`.
 
 | Area | Endpoints |
 | --- | --- |
 | Health | `GET /api/health` |
+| Contact | `POST /api/contact` (public, 5 requests/15 min/IP, honeypot field `website`); `GET /api/contact` (admin); `PATCH /api/contact/:id/status` (admin) |
 | Auth | `POST /api/auth/register`, `/login`, `/refresh`, `/logout`, `/forgot-password`, `/reset-password`; `GET /api/auth/me`; `PATCH /api/auth/profile` |
 | Users | `GET /api/users`, `GET /api/users/lookup`, `GET /api/users/:id/profile`, `GET /api/users/:id/avatar` (public image); `POST /api/users`; `PATCH /api/users/me`, `/api/users/me/avatar`, `/api/users/me/password`, `/api/users/:id/role`, `/api/users/:id/status` |
 | Projects | `GET/POST /api/projects`, `GET/PATCH/DELETE /api/projects/:id`, `PATCH /api/projects/:id/status`, `PATCH /api/projects/:id/sign-off`, `POST/DELETE /api/projects/:id/members`, `GET /api/projects/:id/activity`, `GET /api/projects/:id/report.pdf` |
@@ -417,7 +424,23 @@ erDiagram
     ObjectId entityId
     object meta
   }
+  CONTACTMESSAGE {
+    ObjectId _id PK
+    string name
+    string email
+    string subject
+    string message
+    string status "new, read, resolved"
+    string ip "admin only"
+    string userAgent "admin only"
+    date createdAt
+    date updatedAt
+  }
 ```
+
+`CONTACTMESSAGE` is intentionally standalone: public visitors are not required to have a
+`USER` account. `ip` and `userAgent` are stored for abuse triage but are omitted from the
+public POST response.
 
 ## Data dictionary
 
@@ -579,6 +602,18 @@ only `createdAt`. Fields marked `select:false` are never returned by normal API 
 | `entityId` | ObjectId/null | default `null` | Affected document. |
 | `meta` | mixed | default `{}` | Additional non-sensitive context such as old/new status. |
 
+### `contactmessages`
+
+| Field | Type | Required / default | Description |
+| --- | --- | --- | --- |
+| `name` | string | required, 2–80 chars | Sender name, sanitized before storage. |
+| `email` | string | required, email, max 254 chars | Sender email; also used for the auto-reply. |
+| `subject` | string | required, 3–150 chars | Message subject, sanitized before storage. |
+| `message` | string | required, 10–2000 chars | Message body, sanitized before storage. |
+| `status` | enum | required, default `new` | `new`, `read` or `resolved`. |
+| `ip` | string | required, max 100 chars | Request IP for abuse triage; admin responses only. |
+| `userAgent` | string | required, max 500 chars | Browser user agent; admin responses only. |
+
 ## Workflow states
 
 Requirements:
@@ -626,9 +661,10 @@ stateDiagram-v2
 ## Test cases
 
 The complete test-case catalog and automated suite inventory live in
-[`TESTING.md`](TESTING.md). Playwright/e2e tooling is not part of this repository;
-testing is limited to backend and frontend automated suites plus a documented manual
-smoke test.
+[`TESTING.md`](TESTING.md), including public contact submission, rate limiting,
+admin-only triage and unauthenticated page rendering. Playwright/e2e tooling is not part
+of this repository; testing is limited to backend and frontend automated suites plus a
+documented manual smoke test.
 
 ## Testing
 

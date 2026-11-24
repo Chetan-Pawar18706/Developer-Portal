@@ -2,6 +2,7 @@ import { Routes } from '@angular/router';
 import { authGuard } from './core/guards/auth.guard';
 import { guestGuard } from './core/guards/guest.guard';
 import { roleGuard } from './core/guards/role.guard';
+import { PUBLIC_ROUTES } from './features/public/public.routes';
 
 export const routes: Routes = [
   {
@@ -10,6 +11,7 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./features/landing/landing.component').then((module) => module.LandingComponent),
   },
+  ...PUBLIC_ROUTES,
   {
     path: 'auth',
     canActivate: [guestGuard],
@@ -71,6 +73,19 @@ export const routes: Routes = [
         canActivate: [roleGuard(['admin'])],
         loadComponent: () =>
           import('./features/admin/users/users.component').then((module) => module.UsersComponent),
+      },
+      {
+        path: 'admin/contact-messages',
+        canActivate: [roleGuard(['admin'])],
+        data: {
+          title: 'Contact messages',
+          icon: 'mail',
+          description: 'Read and triage messages sent from the public Contact Us page.',
+        },
+        loadComponent: () =>
+          import('./features/admin/contact-messages/contact-messages.component').then(
+            (module) => module.ContactMessagesComponent,
+          ),
       },
       {
         path: 'projects',
@@ -309,9 +324,7 @@ export const routes: Routes = [
           description: 'Update your picture, work details, social links, and notifications.',
         },
         loadComponent: () =>
-          import('./features/profile/profile.component').then(
-            (module) => module.ProfileComponent,
-          ),
+          import('./features/profile/profile.component').then((module) => module.ProfileComponent),
       },
       {
         path: 'communication',

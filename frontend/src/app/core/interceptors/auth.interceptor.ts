@@ -27,6 +27,11 @@ function isAuthEndpoint(url: string): boolean {
   return AUTH_ENDPOINTS.some((endpoint) => url.includes(endpoint));
 }
 
+/** The public POST is open to guests; its 401 path must never redirect to login. */
+function isPublicContactRequest(req: { method: string; url: string }): boolean {
+  return req.method === 'POST' && /\/contact\/?(?:\?|$)/.test(req.url);
+}
+
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const auth = inject(AuthService);
   const router = inject(Router);
@@ -39,6 +44,10 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
         setHeaders: { Authorization: `Bearer ${token}` },
       })
     : req.clone({ withCredentials: true });
+
+  if (isPublicContactRequest(req)) {
+    return next(request);
+  }
 
   return next(request).pipe(
     catchError((error: unknown) => {

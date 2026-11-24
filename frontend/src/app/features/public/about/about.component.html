@@ -1,0 +1,96 @@
+<section class="about-page">
+  <header class="hero" aria-labelledby="about-title">
+    <span class="eyebrow"><mat-icon>hub</mat-icon> About DevPortal</span>
+    <h1 id="about-title">DevPortal</h1>
+    <p class="tagline">
+      One calm workspace where clients and developers turn ideas into delivered software.
+    </p>
+    <div class="hero-actions">
+      <a mat-flat-button [routerLink]="loginRoute()">{{ loginLabel() }}</a>
+      <a mat-stroked-button [routerLink]="registerRoute()">{{ registerLabel() }}</a>
+    </div>
+  </header>
+
+  <section class="section mission" aria-labelledby="mission-title">
+    <div class="section-heading">
+      <span class="eyebrow">Our mission</span>
+      <h2 id="mission-title">Make delivery visible to everyone.</h2>
+    </div>
+    <p>
+      DevPortal gives clients and delivery teams a single shared place to agree on requirements,
+      assign tasks, resolve issues, exchange files and follow real-time updates. Every role sees
+      the information they need, and nothing they should not.
+    </p>
+  </section>
+
+  <section class="section" aria-labelledby="features-title">
+    <div class="section-heading">
+      <span class="eyebrow">What you get</span>
+      <h2 id="features-title">Everything the project needs, in one place.</h2>
+    </div>
+    <div class="feature-grid">
+      @for (feature of features; track feature.title) {
+        <article class="feature-card">
+          <span class="feature-icon"><mat-icon>{{ feature.icon }}</mat-icon></span>
+          <h3>{{ feature.title }}</h3>
+          <p>{{ feature.description }}</p>
+        </article>
+      }
+    </div>
+  </section>
+
+  <section class="section steps-section" aria-labelledby="steps-title">
+    <div class="section-heading">
+      <span class="eyebrow">How it works</span>
+      <h2 id="steps-title">A clear path for every role.</h2>
+    </div>
+    <div class="steps-grid">
+      @for (step of steps; track step.role; let index = $index) {
+        <article class="step-card">
+          <span class="step-number">0{{ index + 1 }}</span>
+          <span class="step-icon"><mat-icon>{{ step.icon }}</mat-icon></span>
+          <span class="step-role">{{ step.role }}</span>
+          <h3>{{ step.title }}</h3>
+          <p>{{ step.description }}</p>
+        </article>
+      }
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="tech-title">
+    <div class="section-heading">
+      <span class="eyebrow">Built with</span>
+      <h2 id="tech-title">A modern, reliable stack.</h2>
+    </div>
+    <ul class="tech-list">
+      @for (technology of techStack; track technology) {
+        <li><mat-icon>check_circle</mat-icon>{{ technology }}</li>
+      }
+    </ul>
+  </section>
+
+  <section class="section" aria-labelledby="team-title">
+    <div class="section-heading">
+      <span class="eyebrow">The team</span>
+      <h2 id="team-title">The people behind DevPortal.</h2>
+    </div>
+    <div class="team-grid">
+      @for (member of team; track member.name) {
+        <article class="team-card">
+          <app-user-avatar [name]="member.name" [avatar]="member.photo" size="lg" />
+          <h3>{{ member.name }}</h3>
+          <p>{{ member.role }}</p>
+        </article>
+      }
+    </div>
+  </section>
+
+  <section class="cta" aria-labelledby="cta-title">
+    <h2 id="cta-title">Ready to work with clarity?</h2>
+    <p>Create your account and bring the next project into focus.</p>
+    <div class="hero-actions">
+      <a mat-flat-button [routerLink]="loginRoute()">{{ loginLabel() }}</a>
+      <a mat-stroked-button [routerLink]="registerRoute()">{{ registerLabel() }}</a>
+    </div>
+  </section>
+</section>

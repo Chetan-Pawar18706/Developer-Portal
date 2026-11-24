@@ -1,4 +1,4 @@
-import type { Request } from 'express';
+import type { Request, RequestHandler } from 'express';
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import { env } from '../config/env';
 
@@ -69,4 +69,20 @@ export const searchRateLimiter = rateLimit(
     message: 'Too many search requests, please try again later',
     scope: 'user',
   }),
+);
+
+/**
+ * Public contact form limiter. Unlike the shared limiters, this one is enforced in
+ * tests too so the 429 path is covered by an automated regression test.
+ */
+export function createStrictRateLimiter(limit: number, message: string): RequestHandler {
+  return rateLimit({
+    ...buildOptions({ limit, message }),
+    limit,
+  });
+}
+
+export const contactRateLimiter = createStrictRateLimiter(
+  5,
+  'Too many contact messages, please try again later',
 );

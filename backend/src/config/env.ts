@@ -20,6 +20,7 @@ const envSchema = z.object({
     .string()
     .min(1)
     .default('"Developer Portal" <no-reply@developer-portal.local>'),
+  CONTACT_RECEIVER_EMAIL: z.string().email().default('chetanpawar8125@gmail.com'),
 });
 
 const parsed = envSchema.safeParse(process.env);

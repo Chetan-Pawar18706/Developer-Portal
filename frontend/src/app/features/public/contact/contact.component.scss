@@ -1,0 +1,175 @@
+:host {
+  display: block;
+}
+
+.contact-page {
+  width: min(100%, 76rem);
+  margin: 0 auto;
+  padding: clamp(2.5rem, 6vw, 4.5rem) 1.5rem 4rem;
+}
+
+.page-header {
+  max-width: 42rem;
+  margin-bottom: 2rem;
+}
+
+.eyebrow {
+  display: inline-flex;
+  padding: 0.4rem 0.8rem;
+  border: 1px solid color-mix(in srgb, var(--mat-sys-primary) 25%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--mat-sys-primary) 8%, transparent);
+  color: var(--mat-sys-primary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.page-header h1 {
+  margin: 1rem 0 0.6rem;
+  font-size: clamp(2rem, 5vw, 3rem);
+  letter-spacing: -0.04em;
+}
+
+.page-header p {
+  margin: 0;
+  color: var(--mat-sys-on-surface-variant);
+  line-height: 1.6;
+}
+
+.contact-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(17rem, 0.75fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.form-card,
+.details-card mat-card {
+  border-radius: 1rem;
+}
+
+mat-card-header {
+  padding-bottom: 0.5rem;
+}
+
+.full-width {
+  display: block;
+  width: 100%;
+  margin-bottom: 0.4rem;
+}
+
+textarea {
+  min-height: 8rem;
+  resize: vertical;
+}
+
+.honeypot {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.submit-button {
+  min-width: 10.5rem;
+  height: 2.9rem;
+  margin-top: 0.75rem;
+  border-radius: 0.75rem;
+}
+
+.submit-button mat-icon {
+  margin-right: 0.35rem;
+}
+
+.spin {
+  animation: contact-spin 1s linear infinite;
+}
+
+@keyframes contact-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.details-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.details-list li {
+  display: flex;
+  gap: 0.8rem;
+}
+
+.detail-icon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 2.3rem;
+  height: 2.3rem;
+  border-radius: 0.7rem;
+  background: color-mix(in srgb, var(--mat-sys-primary) 12%, transparent);
+  color: var(--mat-sys-primary);
+}
+
+.details-list strong,
+.details-list span,
+.details-list a {
+  display: block;
+  font-size: 0.88rem;
+}
+
+.details-list strong {
+  margin-bottom: 0.15rem;
+  color: var(--mat-sys-on-surface);
+}
+
+.details-list span,
+.details-list a {
+  color: var(--mat-sys-on-surface-variant);
+  line-height: 1.5;
+}
+
+.details-list a {
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.details-list a:hover {
+  color: var(--mat-sys-primary);
+}
+
+.details-list a mat-icon {
+  width: 0.85rem;
+  height: 0.85rem;
+  margin-left: 0.15rem;
+  font-size: 0.85rem;
+  vertical-align: middle;
+}
+
+@media (max-width: 52rem) {
+  .contact-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 40rem) {
+  .contact-page {
+    padding-inline: 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}

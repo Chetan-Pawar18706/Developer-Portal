@@ -1,0 +1,90 @@
+<a class="skip-link" href="#public-main">Skip to content</a>
+
+<div class="public-shell">
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" routerLink="/" (click)="closeMenu()" aria-label="DevPortal home">
+        <span class="brand-mark"><mat-icon>hub</mat-icon></span>
+        <span class="brand-name">DevPortal</span>
+      </a>
+
+      <button
+        mat-icon-button
+        type="button"
+        class="menu-button"
+        aria-controls="public-nav"
+        [attr.aria-expanded]="menuOpen()"
+        [attr.aria-label]="menuOpen() ? 'Close menu' : 'Open menu'"
+        (click)="toggleMenu()"
+      >
+        <mat-icon>{{ menuOpen() ? 'close' : 'menu' }}</mat-icon>
+      </button>
+
+      <nav
+        id="public-nav"
+        class="site-nav"
+        [class.is-open]="menuOpen()"
+        aria-label="Public navigation"
+      >
+        <a
+          routerLink="/"
+          routerLinkActive="active-link"
+          [routerLinkActiveOptions]="{ exact: true }"
+          (click)="closeMenu()"
+          >Home</a
+        >
+        <a routerLink="/about" routerLinkActive="active-link" (click)="closeMenu()">About</a>
+        <a routerLink="/contact" routerLinkActive="active-link" (click)="closeMenu()">Contact</a>
+      </nav>
+
+      <div class="header-actions">
+        <button
+          mat-icon-button
+          type="button"
+          class="theme-button"
+          [matTooltip]="theme.dark() ? 'Use light theme' : 'Use dark theme'"
+          [attr.aria-label]="theme.dark() ? 'Use light theme' : 'Use dark theme'"
+          (click)="theme.toggle()"
+        >
+          <mat-icon>{{ theme.dark() ? 'light_mode' : 'dark_mode' }}</mat-icon>
+        </button>
+        <a mat-button [routerLink]="workspaceRoute()" class="signin-link">{{ workspaceLabel() }}</a>
+        <a mat-flat-button [routerLink]="secondaryRoute()" class="header-cta">{{
+          secondaryLabel()
+        }}</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="public-main">
+    <router-outlet />
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <a class="brand" routerLink="/" aria-label="DevPortal home">
+          <span class="brand-mark"><mat-icon>hub</mat-icon></span>
+          <span class="brand-name">DevPortal</span>
+        </a>
+        <span>Client–developer delivery, in one place.</span>
+      </div>
+
+      <div class="footer-column">
+        <h2>Explore</h2>
+        <a routerLink="/">Home</a>
+        <a routerLink="/about">About Us</a>
+        <a routerLink="/contact">Contact Us</a>
+      </div>
+
+      <div class="footer-column">
+        <h2>Contact</h2>
+        <a [href]="'mailto:' + contact.email">{{ contact.email }}</a>
+        <span>{{ contact.address }}</span>
+        <a [href]="contact.mapUrl" target="_blank" rel="noopener noreferrer">View on map</a>
+      </div>
+
+      <span class="copyright">© {{ year }} DevPortal</span>
+    </div>
+  </footer>
+</div>
