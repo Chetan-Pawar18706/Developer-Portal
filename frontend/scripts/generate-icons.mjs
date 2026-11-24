@@ -29,6 +29,7 @@ const color = {
   soft: token('brand-soft'),
   inkDark: '#f8fafc',
   softDark: '#c4b5fd',
+  surfaceDark: token('brand-surface-dark'),
 };
 
 function gradient() {
@@ -76,7 +77,7 @@ function logoMonoSvg() {
 }
 
 function faviconSvg() {
-  const style = `<style>.bg{fill:url(#g)}.portal{fill:none;stroke:#fff;stroke-linecap:round;stroke-linejoin:round}@media(prefers-color-scheme:dark){.bg{fill:${color.inkDark};stroke:${color.violet};stroke-width:2}}</style>`;
+  const style = `<style>.bg{fill:url(#g)}.portal{fill:none;stroke:#fff;stroke-linecap:round;stroke-linejoin:round}@media (prefers-color-scheme: dark){.bg{fill:${color.surfaceDark};stroke:${color.violet};stroke-width:2}.portal{stroke:#fff}}</style>`;
   const body = `${style}<rect class="bg" x="1" y="1" width="62" height="62" rx="17"/><path class="portal" d="M19 45V31a13 13 0 0 1 26 0v14" stroke-width="6"/><path class="portal" d="M25 34h14" stroke-width="5"/>`;
 
   return svgWrap(64, 64, body, gradient());
