@@ -114,6 +114,18 @@
               </div>
             </li>
             <li>
+              <span class="detail-icon"><mat-icon>link</mat-icon></span>
+              <div>
+                <strong>Profiles</strong>
+                <a [href]="contact.githubUrl" target="_blank" rel="noopener noreferrer"
+                  >GitHub: {{ contact.githubHandle }} <mat-icon>open_in_new</mat-icon></a
+                >
+                <a [href]="contact.linkedinUrl" target="_blank" rel="noopener noreferrer"
+                  >LinkedIn: {{ contact.linkedinHandle }} <mat-icon>open_in_new</mat-icon></a
+                >
+              </div>
+            </li>
+            <li>
               <span class="detail-icon"><mat-icon>call</mat-icon></span>
               <div>
                 <strong>Phone</strong>
