@@ -11,6 +11,7 @@ import type {
   ResetPasswordInput,
   SendOtpInput,
   TwoFactorPasswordCodeInput,
+  TwoFactorSetupInput,
   UpdateProfileInput,
   VerifyOtpInput,
   VerifyTwoFactorInput,
@@ -75,7 +76,8 @@ export async function getTwoFactorStatus(req: Request, res: Response): Promise<v
 }
 
 export async function setupTwoFactor(req: Request, res: Response): Promise<void> {
-  const setup = await twoFactorService.startTwoFactorSetup(requireUserId(req));
+  const { reset } = req.body as TwoFactorSetupInput;
+  const setup = await twoFactorService.startTwoFactorSetup(requireUserId(req), reset);
   sendSuccess(res, setup, 'Scan the QR code with your authenticator app');
 }
 

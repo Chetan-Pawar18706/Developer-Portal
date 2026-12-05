@@ -109,11 +109,11 @@ export class SecurityComponent implements OnInit {
     });
   }
 
-  beginSetup(): void {
+  beginSetup(reset = false): void {
     this.setupLoading.set(true);
     this.pageError.set(null);
 
-    this.auth.setupTwoFactor().subscribe({
+    this.auth.setupTwoFactor(reset).subscribe({
       next: (setup) => {
         this.setup.set(setup);
         this.setupCode.reset();

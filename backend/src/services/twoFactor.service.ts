@@ -151,21 +151,24 @@ export async function getTwoFactorStatus(userId: string): Promise<TwoFactorStatu
   };
 }
 
-export async function startTwoFactorSetup(userId: string): Promise<TwoFactorSetupResult> {
+export async function startTwoFactorSetup(
+  userId: string,
+  reset = false,
+): Promise<TwoFactorSetupResult> {
   const user = await findUserWithTwoFactor(userId);
 
   if (user.twoFactorEnabled) {
     throw new ApiError(409, 'Two-factor authentication is already enabled');
   }
 
-  const pendingIsValid = Boolean(
-    user.twoFactorPendingSecret &&
-      user.twoFactorPendingExpiresAt &&
-      user.twoFactorPendingExpiresAt.getTime() > Date.now(),
-  );
+  if (reset) {
+    user.twoFactorPendingSecret = null;
+    user.twoFactorPendingExpiresAt = null;
+  }
+
   let secret: string | null = null;
 
-  if (pendingIsValid && user.twoFactorPendingSecret) {
+  if (user.twoFactorPendingSecret) {
     try {
       secret = decryptSecret(user.twoFactorPendingSecret);
     } catch {
@@ -176,9 +179,12 @@ export async function startTwoFactorSetup(userId: string): Promise<TwoFactorSetu
   if (!secret) {
     secret = generateTotpSecret();
     user.twoFactorPendingSecret = encryptSecret(secret);
-    user.twoFactorPendingExpiresAt = new Date(Date.now() + SETUP_TTL_MS);
-    await user.save();
   }
+
+  // Starting setup again keeps the same key so an already-scanned QR code stays
+  // valid. The expiry is refreshed; callers can explicitly request a new key.
+  user.twoFactorPendingExpiresAt = new Date(Date.now() + SETUP_TTL_MS);
+  await user.save();
 
   const otpauthUrl = buildTotpUri(user.email, secret);
   const qrCodeDataUrl = await createTotpQrCode(otpauthUrl);
@@ -187,10 +193,7 @@ export async function startTwoFactorSetup(userId: string): Promise<TwoFactorSetu
     secret,
     otpauthUrl,
     qrCodeDataUrl,
-    expiresInSeconds: Math.max(
-      1,
-      Math.ceil(((user.twoFactorPendingExpiresAt?.getTime() ?? 0) - Date.now()) / 1000),
-    ),
+    expiresInSeconds: SETUP_TTL_MS / 1000,
   };
 }
 

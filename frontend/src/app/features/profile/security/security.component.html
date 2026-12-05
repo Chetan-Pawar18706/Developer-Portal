@@ -109,6 +109,15 @@
                 Enable two-factor authentication
               }
             </button>
+            <button
+              mat-stroked-button
+              type="button"
+              [disabled]="enabling() || setupLoading()"
+              (click)="beginSetup(true)"
+            >
+              <mat-icon>autorenew</mat-icon>
+              Generate new key
+            </button>
             <button mat-button type="button" [disabled]="enabling()" (click)="cancelSetup()">
               Cancel
             </button>

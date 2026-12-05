@@ -25,6 +25,7 @@ import {
   resetPasswordSchema,
   sendOtpSchema,
   twoFactorPasswordCodeSchema,
+  twoFactorSetupSchema,
   updateProfileSchema,
   verifyOtpSchema,
   verifyTwoFactorSchema,
@@ -100,6 +101,7 @@ authRouter.post(
   '/2fa/setup',
   authenticate,
   twoFactorSetupRateLimiter,
+  validate({ body: twoFactorSetupSchema }),
   asyncHandler(authController.setupTwoFactor),
 );
 

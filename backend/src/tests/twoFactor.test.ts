@@ -1,7 +1,7 @@
 import request from 'supertest';
-import { generate } from 'otplib';
 import { app } from '../app';
 import { REFRESH_COOKIE_NAME } from '../utils/cookies';
+import { generateTotpCode } from '../utils/totp';
 import { bearerToken, createUser, defaultPassword } from './factories';
 import type { UserDocument } from '../models/user.model';
 import { clearTestDatabase, startTestDatabase, stopTestDatabase } from './test-db';
@@ -41,7 +41,7 @@ async function enableTwoFactor(user: UserDocument): Promise<{
   expect(setupResponse.body.data.otpauthUrl).toContain('otpauth://totp/');
 
   const secret = setupResponse.body.data.secret as string;
-  const code = await generate({ secret });
+  const code = generateTotpCode(secret);
   const enableResponse = await request(app)
     .post('/api/auth/2fa/enable')
     .set('Authorization', authorization)
@@ -56,7 +56,7 @@ async function enableTwoFactor(user: UserDocument): Promise<{
 }
 
 async function getWrongTotpCode(secret: string): Promise<string> {
-  const currentCode = await generate({ secret });
+  const currentCode = generateTotpCode(secret);
 
   return currentCode === '000000' ? '111111' : '000000';
 }
@@ -129,7 +129,7 @@ describe('two-factor authentication settings', () => {
 
     expect(rejectedResponse.status).toBe(400);
 
-    const code = await generate({ secret: setupResponse.body.data.secret as string });
+    const code = generateTotpCode(setupResponse.body.data.secret as string);
     const enableResponse = await request(app)
       .post('/api/auth/2fa/enable')
       .set('Authorization', authorization)
@@ -164,6 +164,14 @@ describe('two-factor authentication settings', () => {
     expect(secondSetup.body.data.secret).toBe(firstSetup.body.data.secret);
     expect(secondSetup.body.data.otpauthUrl).toBe(firstSetup.body.data.otpauthUrl);
 
+    const resetSetup = await request(app)
+      .post('/api/auth/2fa/setup')
+      .set('Authorization', authorization)
+      .send({ reset: true });
+
+    expect(resetSetup.status).toBe(200);
+    expect(resetSetup.body.data.secret).not.toBe(firstSetup.body.data.secret);
+
     const statusResponse = await request(app)
       .get('/api/auth/2fa/status')
       .set('Authorization', authorization);
@@ -190,7 +198,7 @@ describe('two-factor login challenge', () => {
 
   it('accepts a valid authenticator code and issues tokens', async () => {
     const { challengeToken, secret } = await createTwoFactorChallenge();
-    const code = await generate({ secret });
+    const code = generateTotpCode(secret);
     const response = await request(app)
       .post('/api/auth/2fa/verify')
       .send({ challengeToken, method: 'totp', code });
@@ -246,7 +254,7 @@ describe('two-factor login challenge', () => {
 
     expect(finalResponse.status).toBe(429);
 
-    const validCode = await generate({ secret });
+    const validCode = generateTotpCode(secret);
     const afterLockoutResponse = await request(app)
       .post('/api/auth/2fa/verify')
       .send({ challengeToken, method: 'totp', code: validCode });
@@ -256,7 +264,7 @@ describe('two-factor login challenge', () => {
 
   it('allows the user to turn 2FA off from account settings', async () => {
     const { challengeToken, secret } = await createTwoFactorChallenge();
-    const code = await generate({ secret });
+    const code = generateTotpCode(secret);
     const verifyResponse = await request(app)
       .post('/api/auth/2fa/verify')
       .send({ challengeToken, method: 'totp', code });

@@ -71,9 +71,9 @@ export class AuthService {
       .pipe(map((response) => response.data));
   }
 
-  setupTwoFactor(): Observable<TwoFactorSetupResponse> {
+  setupTwoFactor(reset = false): Observable<TwoFactorSetupResponse> {
     return this.http
-      .post<ApiResponse<TwoFactorSetupResponse>>(`${this.baseUrl}/2fa/setup`, {})
+      .post<ApiResponse<TwoFactorSetupResponse>>(`${this.baseUrl}/2fa/setup`, { reset })
       .pipe(map((response) => response.data));
   }
 

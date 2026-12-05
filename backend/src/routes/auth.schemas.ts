@@ -44,6 +44,10 @@ const secondFactorCodeSchema = z
   .max(32)
   .regex(/^[a-z0-9-]+$/i, 'Invalid authentication code');
 
+export const twoFactorSetupSchema = z.object({
+  reset: z.boolean().optional().default(false),
+});
+
 export const enableTwoFactorSchema = z.object({
   code: totpCodeSchema,
 });
@@ -68,6 +72,7 @@ export type SendOtpInput = z.infer<typeof sendOtpSchema>;
 export type ResendOtpInput = z.infer<typeof resendOtpSchema>;
 export type VerifyOtpInput = z.infer<typeof verifyOtpSchema>;
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+export type TwoFactorSetupInput = z.infer<typeof twoFactorSetupSchema>;
 export type EnableTwoFactorInput = z.infer<typeof enableTwoFactorSchema>;
 export type VerifyTwoFactorInput = z.infer<typeof verifyTwoFactorSchema>;
 export type TwoFactorPasswordCodeInput = z.infer<typeof twoFactorPasswordCodeSchema>;
