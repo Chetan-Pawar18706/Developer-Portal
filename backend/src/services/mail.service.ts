@@ -1,23 +1,13 @@
-import nodemailer from 'nodemailer';
 import { DEVPORTAL_LOGO_DATA_URL } from '../assets/brand-logo';
 import { env } from '../config/env';
-import { escapeHtml } from './email.service';
+import { escapeHtml, getTransporter } from './email.service';
 
 export async function sendPasswordResetEmail(to: string, resetUrl: string): Promise<void> {
   if (env.NODE_ENV === 'test') {
     return;
   }
 
-  const transporter = nodemailer.createTransport({
-    host: env.SMTP_HOST,
-    port: env.SMTP_PORT,
-    secure: env.SMTP_PORT === 465,
-    auth: {
-      user: env.SMTP_USER,
-      pass: env.SMTP_PASS,
-    },
-  });
-
+  const transporter = await getTransporter();
   const safeResetUrl = escapeHtml(resetUrl);
 
   await transporter.sendMail({

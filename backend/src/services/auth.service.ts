@@ -195,7 +195,7 @@ export async function requestPasswordReset(email: string): Promise<void> {
   user.resetTokenExpires = new Date(Date.now() + PASSWORD_RESET_TTL_MS);
   await user.save();
 
-  const resetUrl = `${env.CLIENT_URL}/reset-password?token=${token}`;
+  const resetUrl = `${env.CLIENT_URL}/auth/reset-password?token=${token}`;
 
   try {
     await sendPasswordResetEmail(user.email, resetUrl);

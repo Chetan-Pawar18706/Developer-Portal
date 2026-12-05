@@ -47,7 +47,7 @@ async function createTransporter(): Promise<Transporter> {
   });
 }
 
-function getTransporter(): Promise<Transporter> {
+export function getTransporter(): Promise<Transporter> {
   if (!transporterPromise) {
     transporterPromise = createTransporter().catch((error: unknown) => {
       transporterPromise = null;
