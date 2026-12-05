@@ -1,6 +1,10 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './core/guards/auth.guard';
 import { guestGuard } from './core/guards/guest.guard';
+import {
+  passwordResetEmailGuard,
+  passwordResetTokenGuard,
+} from './core/guards/password-reset.guard';
 import { roleGuard } from './core/guards/role.guard';
 import { PUBLIC_ROUTES } from './features/public/public.routes';
 
@@ -36,7 +40,16 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'verify-otp',
+        canActivate: [passwordResetEmailGuard],
+        loadComponent: () =>
+          import('./features/auth/verify-otp/verify-otp.component').then(
+            (module) => module.VerifyOtpComponent,
+          ),
+      },
+      {
         path: 'reset-password',
+        canActivate: [passwordResetTokenGuard],
         loadComponent: () =>
           import('./features/auth/reset-password/reset-password.component').then(
             (module) => module.ResetPasswordComponent,

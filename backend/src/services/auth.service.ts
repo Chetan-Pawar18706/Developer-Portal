@@ -1,5 +1,3 @@
-import { randomBytes } from 'node:crypto';
-import { env } from '../config/env';
 import {
   User,
   hashPassword,
@@ -9,9 +7,6 @@ import {
 } from '../models/user.model';
 import { ApiError } from '../utils/ApiError';
 import { hashToken, signAccessToken, signRefreshToken, verifyRefreshToken } from '../utils/token';
-import { sendPasswordResetEmail } from './mail.service';
-
-const PASSWORD_RESET_TTL_MS = 60 * 60 * 1000;
 
 export interface PublicUser {
   id: string;
@@ -181,44 +176,6 @@ export async function logoutUser(refreshToken: string | undefined): Promise<void
   } catch {
     // Logout is idempotent; an invalid or expired token still clears the cookie.
   }
-}
-
-export async function requestPasswordReset(email: string): Promise<void> {
-  const user = await User.findOne({ email, isActive: true }).select('+resetTokenHash');
-
-  if (!user) {
-    return;
-  }
-
-  const token = randomBytes(32).toString('hex');
-  user.resetTokenHash = hashToken(token);
-  user.resetTokenExpires = new Date(Date.now() + PASSWORD_RESET_TTL_MS);
-  await user.save();
-
-  const resetUrl = `${env.CLIENT_URL}/auth/reset-password?token=${token}`;
-
-  try {
-    await sendPasswordResetEmail(user.email, resetUrl);
-  } catch (error) {
-    console.error('Failed to send password reset email:', error);
-  }
-}
-
-export async function resetPassword(token: string, password: string): Promise<void> {
-  const user = await User.findOne({
-    resetTokenHash: hashToken(token),
-    resetTokenExpires: { $gt: new Date() },
-  });
-
-  if (!user) {
-    throw new ApiError(400, 'Invalid or expired password reset token');
-  }
-
-  user.passwordHash = await hashPassword(password);
-  user.resetTokenHash = null;
-  user.resetTokenExpires = null;
-  user.refreshTokenHash = null;
-  await user.save();
 }
 
 export async function getCurrentUser(userId: string): Promise<PublicUser> {

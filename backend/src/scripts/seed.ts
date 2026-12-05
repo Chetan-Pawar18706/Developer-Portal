@@ -196,7 +196,7 @@ const seedProjects: readonly SeedProject[] = [
       {
         title: 'Password reset and account recovery',
         description:
-          '<p>Customers can request a secure password reset link from the sign-in page. The reset link must expire automatically and invalidate all other active sessions after the password changes.</p>',
+          '<p>Customers can request a secure one-time password reset code from the sign-in page. The code must expire automatically and invalidate all other active sessions after the password changes.</p>',
         acceptanceCriteria: [
           'A reset email is delivered within one minute',
           'Reset links expire after 30 minutes and can only be used once',

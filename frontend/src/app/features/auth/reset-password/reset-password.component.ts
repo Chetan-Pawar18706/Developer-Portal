@@ -19,8 +19,9 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
+import { PasswordResetStateService } from '../../../core/services/password-reset-state.service';
 import { AuthLayoutComponent } from '../../../shared/components/auth-layout/auth-layout.component';
 import { PasswordFieldComponent } from '../../../shared/components/password-field/password-field.component';
 import { PasswordStrengthComponent } from '../../../shared/components/password-strength/password-strength.component';
@@ -52,13 +53,14 @@ const passwordsMatch: ValidatorFn = (control: AbstractControl): ValidationErrors
 export class ResetPasswordComponent {
   private readonly formBuilder = inject(NonNullableFormBuilder);
   private readonly auth = inject(AuthService);
+  private readonly resetState = inject(PasswordResetStateService);
   private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
   private readonly snackBar = inject(MatSnackBar);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private shakeTimer: ReturnType<typeof setTimeout> | null = null;
 
-  readonly token = this.route.snapshot.queryParamMap.get('token');
+  readonly email = this.resetState.email;
+  readonly resetToken = this.resetState.resetToken;
   readonly form = this.formBuilder.group(
     {
       password: this.formBuilder.control('', [Validators.required, Validators.minLength(8)]),
@@ -102,7 +104,10 @@ export class ResetPasswordComponent {
   });
 
   submit(): void {
-    if (!this.token) {
+    const resetToken = this.resetToken();
+
+    if (!resetToken) {
+      this.router.navigate(['/auth/forgot-password']);
       return;
     }
 
@@ -116,9 +121,10 @@ export class ResetPasswordComponent {
     this.submitting.set(true);
     this.serverError.set(null);
 
-    this.auth.resetPassword(this.token, this.form.getRawValue().password).subscribe({
+    this.auth.resetPassword(resetToken, this.form.getRawValue().password).subscribe({
       next: () => {
         this.submitting.set(false);
+        this.resetState.clear();
         this.snackBar.open('Password updated. You can now sign in.', 'Dismiss', {
           duration: 5000,
         });
@@ -126,8 +132,19 @@ export class ResetPasswordComponent {
       },
       error: (error: HttpErrorResponse) => {
         this.submitting.set(false);
+
+        if (error.status === 401) {
+          this.resetState.clear();
+          this.snackBar.open(
+            'Your reset session expired. Request a new verification code.',
+            'Dismiss',
+            { duration: 6000 },
+          );
+          return;
+        }
+
         this.serverError.set(
-          getErrorMessage(error, 'Unable to reset the password. Request a new link.'),
+          getErrorMessage(error, 'Unable to reset the password. Request a new code.'),
         );
         this.triggerShake();
       },

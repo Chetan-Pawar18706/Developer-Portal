@@ -43,9 +43,51 @@ export const loginRateLimiter = rateLimit(
   buildOptions({ limit: 20, message: 'Too many authentication attempts, please try again later' }),
 );
 
-export const forgotPasswordRateLimiter = rateLimit(
-  buildOptions({ limit: 10, message: 'Too many password reset requests, please try again later' }),
+function otpEmailKey(req: Request): string {
+  const email =
+    typeof req.body === 'object' && req.body !== null
+      ? (req.body as { email?: unknown }).email
+      : undefined;
+
+  if (typeof email === 'string' && email.trim().length > 0) {
+    return `email:${email.trim().toLowerCase()}`;
+  }
+
+  return `ip:${ipKeyGenerator(req.ip ?? '')}`;
+}
+
+export const otpSendCooldownRateLimiter = rateLimit({
+  ...buildOptions({
+    limit: 1,
+    message: 'Please wait 60 seconds before requesting another verification code',
+  }),
+  windowMs: 60 * 1000,
+  keyGenerator: otpEmailKey,
+});
+
+export const otpSendIpRateLimiter = rateLimit(
+  buildOptions({ limit: 10, message: 'Too many verification code requests, please try again later' }),
 );
+
+export const otpSendEmailRateLimiter = rateLimit({
+  ...buildOptions({
+    limit: 5,
+    message: 'Too many verification code requests for this email, please try again later',
+  }),
+  keyGenerator: otpEmailKey,
+});
+
+export const otpVerifyIpRateLimiter = rateLimit(
+  buildOptions({ limit: 20, message: 'Too many verification attempts, please try again later' }),
+);
+
+export const otpVerifyEmailRateLimiter = rateLimit({
+  ...buildOptions({
+    limit: 10,
+    message: 'Too many verification attempts for this email, please try again later',
+  }),
+  keyGenerator: otpEmailKey,
+});
 
 export const resetPasswordRateLimiter = rateLimit(
   buildOptions({ limit: 20, message: 'Too many password reset attempts, please try again later' }),

@@ -10,6 +10,7 @@ import type {
   Role,
   UpdateProfileRequest,
   User,
+  VerifyOtpResponse,
 } from '../models/user.model';
 
 const SESSION_HINT_KEY = 'project-platform.has-session';
@@ -84,15 +85,33 @@ export class AuthService {
     );
   }
 
-  forgotPassword(email: string): Observable<void> {
+  sendOtp(email: string): Observable<void> {
     return this.http
-      .post<ApiResponse<null>>(`${this.baseUrl}/forgot-password`, { email })
+      .post<ApiResponse<null>>(`${this.baseUrl}/forgot-password/send-otp`, { email })
       .pipe(map(() => undefined));
   }
 
-  resetPassword(token: string, password: string): Observable<void> {
+  resendOtp(email: string): Observable<void> {
     return this.http
-      .post<ApiResponse<null>>(`${this.baseUrl}/reset-password`, { token, password })
+      .post<ApiResponse<null>>(`${this.baseUrl}/forgot-password/resend-otp`, { email })
+      .pipe(map(() => undefined));
+  }
+
+  verifyOtp(email: string, otp: string): Observable<VerifyOtpResponse> {
+    return this.http
+      .post<ApiResponse<VerifyOtpResponse>>(`${this.baseUrl}/forgot-password/verify-otp`, {
+        email,
+        otp,
+      })
+      .pipe(map((response) => response.data));
+  }
+
+  resetPassword(resetToken: string, password: string): Observable<void> {
+    return this.http
+      .post<ApiResponse<null>>(`${this.baseUrl}/forgot-password/reset`, {
+        resetToken,
+        password,
+      })
       .pipe(map(() => undefined));
   }
 

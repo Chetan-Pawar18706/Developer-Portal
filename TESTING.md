@@ -73,6 +73,11 @@ covers it.
 | TC-40 | Contact form | Submit an empty/short form in Angular. | Inline errors appear and no HTTP request is sent. | Frontend `contact.component.spec.ts` |
 | TC-41 | Contact form | Submit valid data, then simulate a server failure. | Success snackbar and form reset; failure keeps values and shows the error snackbar. | Frontend `contact.component.spec.ts` |
 | TC-42 | Public pages | Open `/about` and `/contact` with no session. | Both render inside the public shell; no auth guard redirects and the Contact side panel shows `chetanpawar8125@gmail.com`. | Frontend `public.routes.spec.ts` |
+| TC-43 | Password reset | Request an OTP for a known email, then inspect the database. | `200` generic response; a single `passwordresets` document stores a bcrypt hash, expiry 10 minutes ahead, and `attempts: 0`. | Backend `auth.test.ts` |
+| TC-44 | Password reset | Verify the OTP, reset the password, then reuse the old refresh cookie and old password. | Reset succeeds; refresh cookie is cleared, old refresh returns `401`, old password fails and the new password logs in. | Backend `auth.test.ts` |
+| TC-45 | Password reset | Enter the wrong OTP five times for one request. | First four return `400`; the fifth returns `429`, and the OTP document is deleted. | Backend `auth.test.ts` |
+| TC-46 | Password reset | Resend immediately, then again after the 60-second cooldown. | Immediate resend returns `429`; after the cooldown a new OTP is issued. | Backend `auth.test.ts` |
+| TC-47 | Password reset | Make the mail transport fail while sending an OTP. | API returns `502` and no orphan `passwordresets` document remains. | Backend `auth.test.ts` |
 
 ## Automated suite inventory
 
@@ -96,6 +101,17 @@ To check the profile flow:
 3. Sign in as another user and open a project's **Team** list.
 4. Click a member name to open the public developer profile.
 5. Click the profile picture to open the full-size viewer.
+
+To check the OTP password-reset flow:
+
+1. Sign out, open `/auth/forgot-password` and submit a registered email.
+2. Confirm the email arrives with a 6-digit code and the UI opens `/auth/verify-otp`.
+3. Paste the code into the six boxes; confirm focus moves automatically and six digits
+   auto-submit. Verify the 60-second resend countdown disables the resend button.
+4. Set a new password with the show/hide toggle and confirm-password validation.
+5. Sign in with the new password and confirm the old session can no longer refresh.
+6. Open `/auth/reset-password` directly in a fresh tab and confirm the guard redirects
+   back to `/auth/forgot-password`.
 
 To check the public pages and contact flow:
 

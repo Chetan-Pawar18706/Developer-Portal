@@ -64,6 +64,11 @@ export interface RegisterRequest {
   password: string;
 }
 
+export interface VerifyOtpResponse {
+  resetToken: string;
+  email: string;
+}
+
 export interface UpdateProfileRequest {
   name?: string;
   avatar?: string | null;

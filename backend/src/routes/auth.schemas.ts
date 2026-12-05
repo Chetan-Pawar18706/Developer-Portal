@@ -13,12 +13,22 @@ export const loginSchema = z.object({
   password: z.string().min(1),
 });
 
-export const forgotPasswordSchema = z.object({
+export const sendOtpSchema = z.object({
   email: emailSchema,
 });
 
+export const resendOtpSchema = sendOtpSchema;
+
+export const verifyOtpSchema = z.object({
+  email: emailSchema,
+  otp: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, 'Verification code must be exactly 6 digits'),
+});
+
 export const resetPasswordSchema = z.object({
-  token: z.string().min(32),
+  resetToken: z.string().min(32),
   password: z.string().min(8).max(128),
 });
 
@@ -27,5 +37,7 @@ export type { UpdateProfileInput } from './user.schemas';
 
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
-export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
+export type SendOtpInput = z.infer<typeof sendOtpSchema>;
+export type ResendOtpInput = z.infer<typeof resendOtpSchema>;
+export type VerifyOtpInput = z.infer<typeof verifyOtpSchema>;
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;

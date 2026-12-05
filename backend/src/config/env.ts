@@ -9,6 +9,7 @@ const envSchema = z.object({
   JWT_REFRESH_SECRET: z
     .string()
     .min(32, 'JWT_REFRESH_SECRET must be at least 32 characters'),
+  JWT_RESET_SECRET: z.string().min(32, 'JWT_RESET_SECRET must be at least 32 characters'),
   CLIENT_URL: z.string().url('CLIENT_URL must be a valid URL'),
   TRUST_PROXY: z.coerce.number().int().nonnegative().default(1),
   MAIL_PROVIDER: z.enum(['smtp', 'ethereal']).default('smtp'),

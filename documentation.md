@@ -571,7 +571,8 @@ flowchart TD
 
 | Collection | Purpose |
 | --- | --- |
-| `User` | Auth identity, role, profile, preferences, hashed tokens, theme |
+| `User` | Auth identity, role, profile, preferences, hashed refresh token, theme |
+| `PasswordReset` | Single-use hashed OTP, expiry, attempt counter and resend cooldown |
 | `Project` | Client-owned project, members, status, priority, budget, health, sign-off |
 | `Requirement` | Client requirement with versions, acceptance criteria, review state |
 | `Task` | Work item derived from requirement/issue, assignment, time logs, client review |
@@ -590,9 +591,9 @@ flowchart TD
 - `*_By`, `assignee`, `client`, `actor`, `author` etc. are `ObjectId` references to `User`.
 - `project` is an `ObjectId` reference to `Project` on all project-scoped collections.
 - Embedded subdocuments have no `_id` and are shown with dot notation (`members.user`).
-- `createdAt`/`updatedAt` come from Mongoose `timestamps`.
+- `createdAt`/`updatedAt` come from Mongoose `timestamps`; `PasswordReset` stores only `createdAt`.
 - Enum values are enforced by zod at the API boundary and by Mongoose schema `enum`.
-- Unique fields: `User.email`; indexes exist on project, status, assignee and text fields.
+- Unique fields: `User.email` and `PasswordReset.email`; indexes exist on project, status, assignee and text fields.
 
 ### 6.3 All Table Structures
 
@@ -615,9 +616,21 @@ flowchart TD
 | `isActive` | Boolean | No | â€“ | Deactivated users get 401 |
 | `notificationPrefs` | Embedded | No | â€“ | emailOnAssignment/Mention/StatusChange/Reminder |
 | `theme` | Enum | No | â€“ | `light`/`dark` |
-| `resetTokenHash`, `resetTokenExpires` | String/Date | Yes | select:false | Password reset state |
 | `refreshTokenHash` | String | Yes | select:false | Rotated refresh token hash |
 | `createdAt`, `updatedAt` | Date | No | â€“ | Timestamps |
+
+#### PasswordReset
+
+| Field | Type | Null | Key | Description |
+| --- | --- | --- | --- | --- |
+| `_id` | ObjectId | No | PK | Reset request identifier |
+| `userId` | ObjectId → `User` | No | Index | Account requesting the reset |
+| `email` | String | No | Unique | Normalized account email |
+| `otpHash` | String | No | select:false | bcrypt hash (12 rounds) of the 6-digit OTP |
+| `expiresAt` | Date | No | TTL index | OTP expiry; document auto-deletes |
+| `attempts` | Number | No | â€“ | Wrong attempts; invalidated at 5 |
+| `lastSentAt` | Date | No | â€“ | 60-second resend cooldown |
+| `createdAt` | Date | No | â€“ | Creation timestamp |
 
 #### Project
 
@@ -894,13 +907,13 @@ npm audit
 | --- | --- | --- | --- | --- | --- |
 | D-01 | Stale JWT role/deactivated user | High | Access token role claim trusted for 15 min | Load current `role` and `isActive` from DB each request | Closed |
 | D-02 | Stale Socket.IO privileges | High | Socket kept old role and cached rooms | Revalidate on handshake/join/typing; revoke access on member removal | Closed |
-| D-03 | Password-reset link logged | High | Reset URL printed to stdout | Removed log; email is the only channel | Closed |
-| D-04 | Missing rate limits | High | Refresh/logout/reset/upload/search unbounded | Added global, auth, reset, upload and search limiters | Closed |
+| D-03 | Password-reset secrets logged | High | Reset URL printed to stdout | Removed log; OTPs are hashed and never logged | Closed |
+| D-04 | Missing rate limits | High | Refresh/logout/reset/upload/search unbounded | Added global, auth, OTP send/resend/verify, reset, upload and search limiters | Closed |
 | D-05 | Unsafe attachment URL schemes | High | `javascript:` URLs accepted | Shared `httpAttachmentUrlSchema` allows only http/https | Closed |
 | D-06 | Internal file storage path exposed | High | Public responses included `storagePath` | Removed from public DTOs; server resolves paths | Closed |
 | D-07 | Path traversal risk | Medium | Paths came from persisted data | `LocalDiskStorage.resolvePath` rejects outside-root paths; added spec | Closed |
 | D-08 | Seed credentials printed | Medium | `npm run seed` printed passwords | Print roles/emails only; support env overrides | Closed |
-| D-09 | Reset URL interpolated into HTML | Medium | Raw URL in email HTML | Escaped with shared `escapeHtml` helper | Closed |
+| D-09 | OTP interpolated into HTML | Medium | Raw value in email HTML | Escaped with shared `escapeHtml` helper | Closed |
 | D-10 | Refresh tokens survived privilege change | Medium | Old hashes valid after role/status change | Clear `refreshTokenHash` on role/status change | Closed |
 | D-11 | Verbose 404/upload errors | Medium | Method/URL and raw multer text echoed | Static `Route not found`; generic upload error | Closed |
 | D-12 | No `Cache-Control` on API | Medium | Sensitive responses could be cached | `Cache-Control: no-store` on all `/api` responses | Closed |
@@ -938,7 +951,7 @@ npm audit
 ### 9.1 Implementation Details & Achievements
 
 - Complete Express + strict TypeScript backend with layered routes/controllers/services/models.
-- Mongoose models for all ten collections with enums, indexes and references.
+- Mongoose models for all eleven collections with enums, indexes and references.
 - JWT access + rotated refresh cookie auth with current-user RBAC on every request.
 - Project membership isolation aur internal comment/file hiding backend par enforce.
 - Requirement lifecycle with versions, review notes aur change requests.

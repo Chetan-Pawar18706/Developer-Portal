@@ -9,8 +9,15 @@ export interface TokenPayload {
   type: 'access' | 'refresh';
 }
 
+export interface PasswordResetTokenPayload {
+  sub: string;
+  type: 'password-reset';
+  purpose: 'password-reset';
+}
+
 const ACCESS_TOKEN_TTL = '15m';
 const REFRESH_TOKEN_TTL = '7d';
+const PASSWORD_RESET_TOKEN_TTL = '10m';
 
 export function signAccessToken(userId: string, role: UserRole): string {
   const payload: TokenPayload = { sub: userId, role, type: 'access' };
@@ -31,6 +38,26 @@ export function verifyAccessToken(token: string): TokenPayload {
 
 export function verifyRefreshToken(token: string): TokenPayload {
   return jwt.verify(token, env.JWT_REFRESH_SECRET) as TokenPayload;
+}
+
+export function signPasswordResetToken(userId: string): string {
+  const payload: PasswordResetTokenPayload = {
+    sub: userId,
+    type: 'password-reset',
+    purpose: 'password-reset',
+  };
+
+  return jwt.sign(payload, env.JWT_RESET_SECRET, { expiresIn: PASSWORD_RESET_TOKEN_TTL });
+}
+
+export function verifyPasswordResetToken(token: string): PasswordResetTokenPayload {
+  const payload = jwt.verify(token, env.JWT_RESET_SECRET) as PasswordResetTokenPayload;
+
+  if (payload.type !== 'password-reset' || payload.purpose !== 'password-reset') {
+    throw new Error('Invalid password reset token');
+  }
+
+  return payload;
 }
 
 export function hashToken(token: string): string {

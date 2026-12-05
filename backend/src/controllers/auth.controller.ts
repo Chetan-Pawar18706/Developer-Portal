@@ -1,12 +1,15 @@
 import type { Request, Response } from 'express';
 import * as authService from '../services/auth.service';
+import * as passwordResetService from '../services/passwordReset.service';
 import * as userService from '../services/user.service';
 import type {
-  ForgotPasswordInput,
   LoginInput,
   RegisterInput,
+  ResendOtpInput,
   ResetPasswordInput,
+  SendOtpInput,
   UpdateProfileInput,
+  VerifyOtpInput,
 } from '../routes/auth.schemas';
 import { ApiError } from '../utils/ApiError';
 import {
@@ -50,21 +53,32 @@ export async function logout(req: Request, res: Response): Promise<void> {
   sendSuccess(res, null, 'Logged out successfully');
 }
 
-export async function forgotPassword(req: Request, res: Response): Promise<void> {
-  const { email } = req.body as ForgotPasswordInput;
+export async function sendOtp(req: Request, res: Response): Promise<void> {
+  const { email } = req.body as SendOtpInput;
 
-  await authService.requestPasswordReset(email);
-  sendSuccess(
-    res,
-    null,
-    'If that email is registered, a password reset link has been sent',
-  );
+  await passwordResetService.sendOtp(email);
+  sendSuccess(res, null, 'If that email is registered, a verification code has been sent');
+}
+
+export async function resendOtp(req: Request, res: Response): Promise<void> {
+  const { email } = req.body as ResendOtpInput;
+
+  await passwordResetService.resendOtp(email);
+  sendSuccess(res, null, 'If that email is registered, a verification code has been sent');
+}
+
+export async function verifyOtp(req: Request, res: Response): Promise<void> {
+  const { email, otp } = req.body as VerifyOtpInput;
+
+  const result = await passwordResetService.verifyOtp(email, otp);
+  sendSuccess(res, result, 'Verification code accepted');
 }
 
 export async function resetPassword(req: Request, res: Response): Promise<void> {
-  const { token, password } = req.body as ResetPasswordInput;
+  const { resetToken, password } = req.body as ResetPasswordInput;
 
-  await authService.resetPassword(token, password);
+  await passwordResetService.resetPassword(resetToken, password);
+  clearRefreshCookie(res);
   sendSuccess(res, null, 'Password reset successful');
 }
 

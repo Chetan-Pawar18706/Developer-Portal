@@ -33,8 +33,6 @@ export interface UserAttributes {
   isActive: boolean;
   notificationPrefs: NotificationPreferences;
   theme: UserTheme;
-  resetTokenHash: string | null;
-  resetTokenExpires: Date | null;
   refreshTokenHash: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -165,16 +163,6 @@ const userSchema = new Schema<UserAttributes, UserModel, UserMethods>(
       enum: USER_THEMES,
       default: 'light',
       required: true,
-    },
-    resetTokenHash: {
-      type: String,
-      default: null,
-      select: false,
-    },
-    resetTokenExpires: {
-      type: Date,
-      default: null,
-      select: false,
     },
     refreshTokenHash: {
       type: String,

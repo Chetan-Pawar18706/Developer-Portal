@@ -66,19 +66,19 @@ export interface DemoTasksOptions {
 const DEMO_TASKS: Record<string, readonly DemoTasksBlueprint[]> = {
   'Customer Portal Redesign': [
     {
-      title: 'Harden password reset token flow',
+      title: 'Harden password reset verification flow',
       description:
-        'Replace the legacy reset token format with single-use hashed tokens, add a 30 minute expiry and revoke existing sessions after a successful reset.',
+        'Replace reset links with single-use hashed 6-digit OTPs, add a 10 minute expiry, limit verification attempts and revoke existing sessions after a successful reset.',
       status: 'done',
       priority: 'critical',
       estimateHours: 14,
       dueInDays: -45,
       labels: ['security', 'backend'],
       subtasks: [
-        { title: 'Generate hashed reset tokens', done: true },
-        { title: 'Enforce 30 minute expiry', done: true },
+        { title: 'Generate hashed OTPs', done: true },
+        { title: 'Enforce 10 minute expiry', done: true },
+        { title: 'Rate-limit send and resend', done: true },
         { title: 'Revoke active sessions', done: true },
-        { title: 'Add audit log entry', done: true },
       ],
       assigneeEmail: 'raghavshastri@gmail.com',
       reporterEmail: 'chetanpawar18706@gmail.com',

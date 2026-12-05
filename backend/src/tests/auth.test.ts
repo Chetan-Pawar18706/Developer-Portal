@@ -1,8 +1,9 @@
 import request from 'supertest';
 import { app } from '../app';
+import { PasswordReset } from '../models/passwordReset.model';
 import { User } from '../models/user.model';
+import * as mailService from '../services/mail.service';
 import { REFRESH_COOKIE_NAME } from '../utils/cookies';
-import { hashToken } from '../utils/token';
 import { createUser, defaultPassword } from './factories';
 import { clearTestDatabase, startTestDatabase, stopTestDatabase } from './test-db';
 
@@ -11,6 +12,13 @@ const newUser = {
   email: 'jane@example.com',
   password: defaultPassword,
 };
+
+let sentOtp = '';
+
+jest.spyOn(mailService, 'sendOtpEmail').mockImplementation(async (_to, otp) => {
+  sentOtp = otp;
+});
+jest.spyOn(mailService, 'sendPasswordChangedEmail').mockResolvedValue();
 
 function getRefreshCookie(response: request.Response): string {
   const setCookie: unknown = response.headers['set-cookie'];
@@ -40,6 +48,7 @@ afterAll(async () => {
 });
 
 afterEach(async () => {
+  sentOtp = '';
   await clearTestDatabase();
 });
 
@@ -238,65 +247,183 @@ describe('POST /api/auth/logout', () => {
   });
 });
 
-describe('password reset', () => {
-  it('stores a reset token and responds generically for a known email', async () => {
+describe('password reset with OTP', () => {
+  it('stores a hashed OTP and responds generically for a known email', async () => {
     const user = await createUser({ email: newUser.email });
 
     const response = await request(app)
-      .post('/api/auth/forgot-password')
+      .post('/api/auth/forgot-password/send-otp')
       .send({ email: user.email });
 
     expect(response.status).toBe(200);
+    expect(response.body.success).toBe(true);
+    expect(sentOtp).toMatch(/^\d{6}$/);
 
-    const updatedUser = await User.findById(user.id).select(
-      '+resetTokenHash +resetTokenExpires',
-    );
+    const stored = await PasswordReset.findOne({ email: user.email }).select('+otpHash');
 
-    expect(updatedUser?.resetTokenHash).toBeTruthy();
-    expect(updatedUser?.resetTokenExpires?.getTime() ?? 0).toBeGreaterThan(Date.now());
+    expect(stored).not.toBeNull();
+    expect(stored?.otpHash).toBeTruthy();
+    expect(stored?.otpHash).not.toBe(sentOtp);
+    expect(stored?.expiresAt.getTime() ?? 0).toBeGreaterThan(Date.now());
+    expect(stored?.attempts).toBe(0);
   });
 
   it('does not reveal whether an email exists', async () => {
     const response = await request(app)
-      .post('/api/auth/forgot-password')
+      .post('/api/auth/forgot-password/send-otp')
       .send({ email: 'missing@example.com' });
 
     expect(response.status).toBe(200);
     expect(response.body.success).toBe(true);
+    expect(await PasswordReset.countDocuments()).toBe(0);
   });
 
-  it('resets the password with a valid token', async () => {
+  it('verifies the OTP, resets the password and signs out existing sessions', async () => {
     const user = await createUser({ email: newUser.email });
-    const rawToken = 'a'.repeat(64);
-
-    await User.updateOne(
-      { _id: user._id },
-      {
-        $set: {
-          resetTokenHash: hashToken(rawToken),
-          resetTokenExpires: new Date(Date.now() + 60 * 60 * 1000),
-        },
-      },
-    );
-
-    const resetResponse = await request(app)
-      .post('/api/auth/reset-password')
-      .send({ token: rawToken, password: 'NewPassword123!' });
-
-    expect(resetResponse.status).toBe(200);
-
     const loginResponse = await request(app)
       .post('/api/auth/login')
-      .send({ email: user.email, password: 'NewPassword123!' });
+      .send({ email: user.email, password: defaultPassword });
+    const refreshCookie = getRefreshCookie(loginResponse);
 
-    expect(loginResponse.status).toBe(200);
+    await request(app)
+      .post('/api/auth/forgot-password/send-otp')
+      .send({ email: user.email });
+
+    const verifyResponse = await request(app)
+      .post('/api/auth/forgot-password/verify-otp')
+      .send({ email: user.email, otp: sentOtp });
+
+    expect(verifyResponse.status).toBe(200);
+    expect(typeof verifyResponse.body.data.resetToken).toBe('string');
+
+    const resetResponse = await request(app)
+      .post('/api/auth/forgot-password/reset')
+      .send({
+        resetToken: verifyResponse.body.data.resetToken as string,
+        password: 'NewPassword123!',
+      });
+
+    expect(resetResponse.status).toBe(200);
+    expect(String(resetResponse.headers['set-cookie'] ?? '')).toContain(
+      `${REFRESH_COOKIE_NAME}=;`,
+    );
+
+    const refreshResponse = await request(app)
+      .post('/api/auth/refresh')
+      .set('Cookie', refreshCookie);
+
+    expect(refreshResponse.status).toBe(401);
+
+    const oldLoginResponse = await request(app)
+      .post('/api/auth/login')
+      .send({ email: user.email, password: defaultPassword });
+    expect(oldLoginResponse.status).toBe(401);
+
+    const newLoginResponse = await request(app)
+      .post('/api/auth/login')
+      .send({ email: user.email, password: 'NewPassword123!' });
+    expect(newLoginResponse.status).toBe(200);
   });
 
-  it('rejects an invalid reset token', async () => {
+  it('rejects an access token on the reset endpoint', async () => {
+    const user = await createUser({ email: newUser.email });
+    const loginResponse = await request(app)
+      .post('/api/auth/login')
+      .send({ email: user.email, password: defaultPassword });
+
     const response = await request(app)
-      .post('/api/auth/reset-password')
-      .send({ token: 'b'.repeat(64), password: 'NewPassword123!' });
+      .post('/api/auth/forgot-password/reset')
+      .send({
+        resetToken: loginResponse.body.data.accessToken as string,
+        password: 'NewPassword123!',
+      });
+
+    expect(response.status).toBe(401);
+  });
+
+  it('rejects an expired OTP and removes it', async () => {
+    const user = await createUser({ email: newUser.email });
+
+    await request(app)
+      .post('/api/auth/forgot-password/send-otp')
+      .send({ email: user.email });
+
+    await PasswordReset.updateOne(
+      { email: user.email },
+      { $set: { expiresAt: new Date(Date.now() - 1000) } },
+    );
+
+    const response = await request(app)
+      .post('/api/auth/forgot-password/verify-otp')
+      .send({ email: user.email, otp: sentOtp });
 
     expect(response.status).toBe(400);
+    expect(response.body.message).toContain('expired');
+    expect(await PasswordReset.countDocuments()).toBe(0);
+  });
+
+  it('invalidates the OTP after five wrong attempts', async () => {
+    const user = await createUser({ email: newUser.email });
+
+    await request(app)
+      .post('/api/auth/forgot-password/send-otp')
+      .send({ email: user.email });
+
+    const wrongOtp = sentOtp === '000000' ? '111111' : '000000';
+
+    for (let attempt = 1; attempt <= 4; attempt += 1) {
+      const response = await request(app)
+        .post('/api/auth/forgot-password/verify-otp')
+        .send({ email: user.email, otp: wrongOtp });
+
+      expect(response.status).toBe(400);
+    }
+
+    const finalResponse = await request(app)
+      .post('/api/auth/forgot-password/verify-otp')
+      .send({ email: user.email, otp: wrongOtp });
+
+    expect(finalResponse.status).toBe(429);
+    expect(await PasswordReset.countDocuments()).toBe(0);
+  });
+
+  it('enforces the 60-second resend cooldown', async () => {
+    const user = await createUser({ email: newUser.email });
+
+    await request(app)
+      .post('/api/auth/forgot-password/send-otp')
+      .send({ email: user.email });
+
+    const tooSoon = await request(app)
+      .post('/api/auth/forgot-password/resend-otp')
+      .send({ email: user.email });
+
+    expect(tooSoon.status).toBe(429);
+
+    await PasswordReset.updateOne(
+      { email: user.email },
+      { $set: { lastSentAt: new Date(Date.now() - 61_000) } },
+    );
+
+    const resendResponse = await request(app)
+      .post('/api/auth/forgot-password/resend-otp')
+      .send({ email: user.email });
+
+    expect(resendResponse.status).toBe(200);
+    expect(sentOtp).toMatch(/^\d{6}$/);
+  });
+
+  it('deletes the OTP when email delivery fails', async () => {
+    const user = await createUser({ email: newUser.email });
+    jest
+      .spyOn(mailService, 'sendOtpEmail')
+      .mockRejectedValueOnce(new Error('SMTP unavailable'));
+
+    const response = await request(app)
+      .post('/api/auth/forgot-password/send-otp')
+      .send({ email: user.email });
+
+    expect(response.status).toBe(502);
+    expect(await PasswordReset.countDocuments()).toBe(0);
   });
 });

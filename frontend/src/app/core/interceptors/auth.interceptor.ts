@@ -17,8 +17,10 @@ const AUTH_ENDPOINTS = [
   '/auth/register',
   '/auth/refresh',
   '/auth/logout',
-  '/auth/forgot-password',
-  '/auth/reset-password',
+  '/auth/forgot-password/send-otp',
+  '/auth/forgot-password/verify-otp',
+  '/auth/forgot-password/resend-otp',
+  '/auth/forgot-password/reset',
 ];
 
 let refreshInFlight$: Observable<AuthResponse> | null = null;

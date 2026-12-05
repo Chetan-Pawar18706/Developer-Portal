@@ -98,6 +98,7 @@ Backend variables are validated at startup in `backend/src/config/env.ts`. Never
 | `MONGO_URI` | Yes | — | MongoDB connection string |
 | `JWT_SECRET` | Yes | — | Access-token signing secret (minimum 32 characters) |
 | `JWT_REFRESH_SECRET` | Yes | — | Refresh-token signing secret (minimum 32 characters) |
+| `JWT_RESET_SECRET` | Yes | — | Separate 10-minute password-reset token signing secret (minimum 32 characters) |
 | `CLIENT_URL` | Yes | — | Allowed browser origin for CORS |
 | `TRUST_PROXY` | No | `1` | Trusted reverse-proxy hops for rate limits/secure cookies; use `0` when exposed directly |
 | `MAIL_PROVIDER` | No | `smtp` | `smtp` or `ethereal` |
@@ -218,7 +219,7 @@ require a Bearer access token except the public auth, health, stored-avatar and
 | --- | --- |
 | Health | `GET /api/health` |
 | Contact | `POST /api/contact` (public, 5 requests/15 min/IP, honeypot field `website`); `GET /api/contact` (admin); `PATCH /api/contact/:id/status` (admin) |
-| Auth | `POST /api/auth/register`, `/login`, `/refresh`, `/logout`, `/forgot-password`, `/reset-password`; `GET /api/auth/me`; `PATCH /api/auth/profile` |
+| Auth | `POST /api/auth/register`, `/login`, `/refresh`, `/logout`, `/forgot-password/send-otp`, `/forgot-password/verify-otp`, `/forgot-password/resend-otp`, `/forgot-password/reset`; `GET /api/auth/me`; `PATCH /api/auth/profile` |
 | Users | `GET /api/users`, `GET /api/users/lookup`, `GET /api/users/:id/profile`, `GET /api/users/:id/avatar` (public image); `POST /api/users`; `PATCH /api/users/me`, `/api/users/me/avatar`, `/api/users/me/password`, `/api/users/:id/role`, `/api/users/:id/status` |
 | Projects | `GET/POST /api/projects`, `GET/PATCH/DELETE /api/projects/:id`, `PATCH /api/projects/:id/status`, `PATCH /api/projects/:id/sign-off`, `POST/DELETE /api/projects/:id/members`, `GET /api/projects/:id/activity`, `GET /api/projects/:id/report.pdf` |
 | Requirements | `GET /api/requirements`, `GET /api/projects/:id/requirements`, `POST /api/projects/:id/requirements`, `GET/PATCH /api/requirements/:id`, `PATCH /api/requirements/:id/status`, `POST /api/requirements/:id/change-request`, `GET /api/requirements/:id/progress` |
@@ -445,8 +446,9 @@ public POST response.
 ## Data dictionary
 
 MongoDB collections use an `ObjectId _id` primary key. Every collection except
-`ActivityLog` also stores `createdAt` and `updatedAt` timestamps; `ActivityLog` stores
-only `createdAt`. Fields marked `select:false` are never returned by normal API queries.
+`ActivityLog` and `PasswordReset` also stores `createdAt` and `updatedAt` timestamps;
+`ActivityLog` stores only `createdAt`, and `PasswordReset` stores only `createdAt`.
+Fields marked `select:false` are never returned by normal API queries.
 
 ### `users`
 
@@ -470,9 +472,19 @@ only `createdAt`. Fields marked `select:false` are never returned by normal API 
 | `isActive` | boolean | default `true` | Deactivated users cannot authenticate. |
 | `notificationPrefs` | object | default all `true` | `emailOnAssignment`, `emailOnMention`, `emailOnStatusChange`, `emailOnReminder`. |
 | `theme` | enum | required, default `light` | `light` or `dark`. |
-| `resetTokenHash` | string/null | default `null`, `select:false` | Hashed password-reset token. |
-| `resetTokenExpires` | date/null | default `null`, `select:false` | Reset token expiry. |
 | `refreshTokenHash` | string/null | default `null`, `select:false` | Hashed refresh token cookie. |
+
+### `passwordresets`
+
+| Field | Type | Required / default | Description |
+| --- | --- | --- | --- |
+| `userId` | ObjectId → `users` | required, indexed | User requesting the reset. |
+| `email` | string | required, unique, lowercase | Normalized account email used for lookup. |
+| `otpHash` | string | required, `select:false` | bcrypt hash (12 rounds) of the 6-digit OTP. |
+| `expiresAt` | date | required, TTL index | OTP expiry; MongoDB removes the document after this time. |
+| `attempts` | number | default `0` | Wrong verification attempts; the OTP is invalidated at 5. |
+| `lastSentAt` | date | required | Enforces the 60-second resend cooldown. |
+| `createdAt` | date | auto | Document creation time. |
 
 ### `projects`
 

@@ -22,8 +22,8 @@ documents every required setting, including the new `TRUST_PROXY` seed-password 
 | --- | --- | --- |
 | Stale JWT role / deactivated users | `authenticate` trusted the `role` claim in a 15-minute access token, so a demotion or deactivation remained effective until expiry. | `backend/src/middleware/auth.ts` now loads the user's current `role` and `isActive` from MongoDB on every authenticated request. Deactivated or deleted users receive 401. |
 | Stale Socket.IO privileges | A connected socket kept its original role and cached project list, including staff rooms. | `backend/src/sockets/socket.server.ts` re-reads the user on handshake, revalidates membership on `project:join` and `typing`, and exposes `revokeProjectAccess`, called when a member is removed in `project.service.ts`. |
-| Password-reset link logged | `auth.service.ts` wrote the reset URL to stdout outside tests. | Removed the log; email delivery is the only channel. |
-| Missing rate limits | Only register/login/forgot-password were limited. Refresh, logout, reset, uploads, search and the whole API were unbounded. | Added global API, refresh/logout, reset, upload and search limiters in `backend/src/middleware/rateLimit.ts` and wired them in `app.ts`, `auth.routes.ts`, `file.routes.ts`, `project.routes.ts` and `routes/index.ts`. Test mode uses high limits so suites stay deterministic. |
+| Password-reset secrets logged | The legacy flow wrote the reset URL to stdout outside tests. | Removed the log and replaced reset links with single-use, hashed 6-digit OTPs. Reset tokens are short-lived and never logged. |
+| Missing rate limits | Only register/login/forgot-password were limited. Refresh, logout, reset, uploads, search and the whole API were unbounded. | Added global API, refresh/logout, OTP send/resend/verify, reset, upload and search limiters in `backend/src/middleware/rateLimit.ts` and wired them in `app.ts`, `auth.routes.ts`, `file.routes.ts`, `project.routes.ts` and `routes/index.ts`. OTP send/resend is limited per email and per IP. Test mode uses high limits so suites stay deterministic. |
 | Unsafe attachment URL schemes | Attachment schemas accepted any valid URL, including `javascript:`. | Added shared `httpAttachmentUrlSchema` used by requirement, comment and issue attachment schemas. Only `http`/`https` URLs are accepted. |
 | Internal file storage path exposed | Public file/version responses included `storagePath`. | Removed from `PublicFile`, `PublicFileVersion` and the Angular `FileVersion` model. Downloads continue to use server-side path resolution. |
 
@@ -48,7 +48,7 @@ documents every required setting, including the new `TRUST_PROXY` seed-password 
   store in the same request; size (25 MB), count (20), extension, MIME and per-user upload
   rate limits constrain abuse. A virus scanner or object storage with presigned URLs is a
   future hardening step.
-- `CLIENT_URL`, `JWT_SECRET`, `JWT_REFRESH_SECRET` and mail credentials must be set from
+- `CLIENT_URL`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, `JWT_RESET_SECRET` and mail credentials must be set from
   the deployment environment. Development defaults are not used in production.
 - Rate-limit state is in-memory per process. Multiple backend replicas should use a shared
   store (for example Redis) before horizontal scaling.

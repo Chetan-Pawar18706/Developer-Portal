@@ -13,8 +13,10 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { RouterLink } from '@angular/router';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
+import { PasswordResetStateService } from '../../../core/services/password-reset-state.service';
 import { AuthLayoutComponent } from '../../../shared/components/auth-layout/auth-layout.component';
 import { getErrorMessage } from '../../../shared/utils/http-error';
 
@@ -37,6 +39,9 @@ import { getErrorMessage } from '../../../shared/utils/http-error';
 export class ForgotPasswordComponent {
   private readonly formBuilder = inject(NonNullableFormBuilder);
   private readonly auth = inject(AuthService);
+  private readonly resetState = inject(PasswordResetStateService);
+  private readonly router = inject(Router);
+  private readonly snackBar = inject(MatSnackBar);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private shakeTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -45,8 +50,6 @@ export class ForgotPasswordComponent {
   });
 
   readonly submitting = signal(false);
-  readonly sent = signal(false);
-  readonly submittedEmail = signal('');
   readonly serverError = signal<string | null>(null);
   readonly shake = signal(false);
 
@@ -74,16 +77,19 @@ export class ForgotPasswordComponent {
     this.submitting.set(true);
     this.serverError.set(null);
 
-    this.auth.forgotPassword(email).subscribe({
+    this.auth.sendOtp(email).subscribe({
       next: () => {
         this.submitting.set(false);
-        this.submittedEmail.set(email);
-        this.sent.set(true);
+        this.resetState.setEmail(email);
+        this.snackBar.open('Verification code sent. Check your inbox.', 'Dismiss', {
+          duration: 5000,
+        });
+        this.router.navigate(['/auth/verify-otp']);
       },
       error: (error: HttpErrorResponse) => {
         this.submitting.set(false);
         this.serverError.set(
-          getErrorMessage(error, 'Unable to send the reset email. Please try again.'),
+          getErrorMessage(error, 'Unable to send the verification code. Please try again.'),
         );
         this.triggerShake();
       },

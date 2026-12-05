@@ -2,8 +2,12 @@ import { Router } from 'express';
 import * as authController from '../controllers/auth.controller';
 import { authenticate } from '../middleware/auth';
 import {
-  forgotPasswordRateLimiter,
   loginRateLimiter,
+  otpSendCooldownRateLimiter,
+  otpSendEmailRateLimiter,
+  otpSendIpRateLimiter,
+  otpVerifyEmailRateLimiter,
+  otpVerifyIpRateLimiter,
   refreshRateLimiter,
   registerRateLimiter,
   resetPasswordRateLimiter,
@@ -11,11 +15,13 @@ import {
 import { validate } from '../middleware/validate';
 import { asyncHandler } from '../utils/asyncHandler';
 import {
-  forgotPasswordSchema,
   loginSchema,
   registerSchema,
+  resendOtpSchema,
   resetPasswordSchema,
+  sendOtpSchema,
   updateProfileSchema,
+  verifyOtpSchema,
 } from './auth.schemas';
 
 export const authRouter = Router();
@@ -39,14 +45,33 @@ authRouter.post('/refresh', refreshRateLimiter, asyncHandler(authController.refr
 authRouter.post('/logout', refreshRateLimiter, asyncHandler(authController.logout));
 
 authRouter.post(
-  '/forgot-password',
-  forgotPasswordRateLimiter,
-  validate({ body: forgotPasswordSchema }),
-  asyncHandler(authController.forgotPassword),
+  '/forgot-password/send-otp',
+  otpSendCooldownRateLimiter,
+  otpSendIpRateLimiter,
+  otpSendEmailRateLimiter,
+  validate({ body: sendOtpSchema }),
+  asyncHandler(authController.sendOtp),
 );
 
 authRouter.post(
-  '/reset-password',
+  '/forgot-password/resend-otp',
+  otpSendCooldownRateLimiter,
+  otpSendIpRateLimiter,
+  otpSendEmailRateLimiter,
+  validate({ body: resendOtpSchema }),
+  asyncHandler(authController.resendOtp),
+);
+
+authRouter.post(
+  '/forgot-password/verify-otp',
+  otpVerifyIpRateLimiter,
+  otpVerifyEmailRateLimiter,
+  validate({ body: verifyOtpSchema }),
+  asyncHandler(authController.verifyOtp),
+);
+
+authRouter.post(
+  '/forgot-password/reset',
   resetPasswordRateLimiter,
   validate({ body: resetPasswordSchema }),
   asyncHandler(authController.resetPassword),
