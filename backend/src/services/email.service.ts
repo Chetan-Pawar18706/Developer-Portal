@@ -1,4 +1,4 @@
-import nodemailer, { type Transporter } from 'nodemailer';
+import nodemailer, { type SentMessageInfo, type Transporter } from 'nodemailer';
 import { DEVPORTAL_LOGO_DATA_URL } from '../assets/brand-logo';
 import { env } from '../config/env';
 
@@ -28,6 +28,19 @@ export const EMAIL_LOGO_ATTACHMENT = {
   contentDisposition: 'inline' as const,
   cid: EMAIL_LOGO_CID,
 };
+
+/** Logs a clickable Ethereal preview link when the local test mailer is active. */
+export function logEtherealPreview(info: SentMessageInfo, label = 'Ethereal email'): void {
+  if (env.MAIL_PROVIDER !== 'ethereal') {
+    return;
+  }
+
+  const previewUrl = nodemailer.getTestMessageUrl(info);
+
+  if (previewUrl) {
+    console.log(`${label} preview: ${previewUrl}`);
+  }
+}
 
 export function escapeHtml(value: string): string {
   return value
@@ -134,11 +147,5 @@ export async function sendNotificationEmail(input: NotificationEmailInput): Prom
     attachments: [EMAIL_LOGO_ATTACHMENT],
   });
 
-  if (env.MAIL_PROVIDER === 'ethereal') {
-    const previewUrl = nodemailer.getTestMessageUrl(info);
-
-    if (previewUrl) {
-      console.log(`Ethereal email preview: ${previewUrl}`);
-    }
-  }
+  logEtherealPreview(info, 'Ethereal notification email');
 }

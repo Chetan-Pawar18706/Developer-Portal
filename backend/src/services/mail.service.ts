@@ -4,6 +4,7 @@ import {
   EMAIL_LOGO_CID,
   escapeHtml,
   getTransporter,
+  logEtherealPreview,
 } from './email.service';
 
 const OTP_EXPIRY_MINUTES = 10;
@@ -41,7 +42,7 @@ export async function sendOtpEmail(to: string, otp: string): Promise<void> {
   const transporter = await getTransporter();
   const safeOtp = escapeHtml(otp);
 
-  await transporter.sendMail({
+  const info = await transporter.sendMail({
     from: env.SMTP_FROM,
     to,
     subject: 'Your DevPortal verification code',
@@ -65,6 +66,8 @@ export async function sendOtpEmail(to: string, otp: string): Promise<void> {
     ),
     attachments: [EMAIL_LOGO_ATTACHMENT],
   });
+
+  logEtherealPreview(info, 'Ethereal OTP email');
 }
 
 export async function sendPasswordChangedEmail(to: string): Promise<void> {
@@ -74,7 +77,7 @@ export async function sendPasswordChangedEmail(to: string): Promise<void> {
 
   const transporter = await getTransporter();
 
-  await transporter.sendMail({
+  const info = await transporter.sendMail({
     from: env.SMTP_FROM,
     to,
     subject: 'Your DevPortal password was changed',
@@ -94,4 +97,6 @@ export async function sendPasswordChangedEmail(to: string): Promise<void> {
     ),
     attachments: [EMAIL_LOGO_ATTACHMENT],
   });
+
+  logEtherealPreview(info, 'Ethereal password-changed email');
 }
