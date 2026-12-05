@@ -78,12 +78,19 @@ covers it.
 | TC-45 | Password reset | Enter the wrong OTP five times for one request. | First four return `400`; the fifth returns `429`, and the OTP document is deleted. | Backend `auth.test.ts` |
 | TC-46 | Password reset | Resend immediately, then again after the 60-second cooldown. | Immediate resend returns `429`; after the cooldown a new OTP is issued. | Backend `auth.test.ts` |
 | TC-47 | Password reset | Make the mail transport fail while sending an OTP. | API returns `502` and no orphan `passwordresets` document remains. | Backend `auth.test.ts` |
+| TC-48 | Two-factor | Load account security for a new user. | Status is `enabled: false`, zero backup codes and no pending setup; 2FA stays optional. | Backend `twoFactor.test.ts` |
+| TC-49 | Two-factor setup | Start setup, scan the QR/secret, submit a wrong code, then the current code. | QR data URL and setup key are returned; wrong code is rejected; correct code enables 2FA and returns 10 backup codes. | Backend `twoFactor.test.ts` |
+| TC-50 | Two-factor login | Log in with a correct password for a 2FA-enabled user. | Response contains `twoFactorRequired` and a short-lived challenge token, but no access token or refresh cookie. | Backend `twoFactor.test.ts` |
+| TC-51 | Two-factor login | Submit the current authenticator code for a valid challenge. | Login completes, access token and refresh cookie are issued, and the challenge can no longer be reused. | Backend `twoFactor.test.ts` |
+| TC-52 | Two-factor login | Use a backup code once, then reuse it for a new challenge. | First verification succeeds; the consumed code is rejected the second time. | Backend `twoFactor.test.ts` |
+| TC-53 | Two-factor login | Submit the wrong code five times for one challenge. | First four return `400`; the fifth returns `429` and invalidates the challenge. | Backend `twoFactor.test.ts` |
+| TC-54 | Two-factor settings | Try to disable 2FA with a wrong password, then the correct password and code. | Wrong password is `401`; the correct request disables 2FA and the next login skips the challenge. | Backend `twoFactor.test.ts` |
 
 ## Automated suite inventory
 
 | Layer | Files | Focus |
 | --- | --- | --- |
-| Backend routes | `auth.test.ts`, `user.test.ts`, `security.test.ts`, `health.test.ts`, `comment.routes.test.ts`, `file.routes.test.ts`, `issue.routes.test.ts`, `notification.routes.test.ts`, `contact.routes.test.ts` | HTTP status codes, cookies, validation, role/project gates, internal visibility, public contact limits and admin triage. |
+| Backend routes | `auth.test.ts`, `twoFactor.test.ts`, `user.test.ts`, `security.test.ts`, `health.test.ts`, `comment.routes.test.ts`, `file.routes.test.ts`, `issue.routes.test.ts`, `notification.routes.test.ts`, `contact.routes.test.ts` | HTTP status codes, cookies, validation, role/project gates, internal visibility, 2FA challenge/setup/backup-code flows, public contact limits and admin triage. |
 | Backend services | `project.service.test.ts`, `requirement.service.test.ts`, `task.service.test.ts`, `sign-off.service.test.ts`, `search.service.test.ts`, `dashboard.service.test.ts`, `storage.service.test.ts` | Business rules, aggregation, path-traversal rejection. |
 | Backend realtime | `socket.server.test.ts` | Room isolation, membership revalidation, live updates. |
 | Frontend | `app.spec.ts`, `landing.component.spec.ts`, `role.guard.spec.ts`, `auth.service.spec.ts`, `auth.interceptor.spec.ts`, `task.store.spec.ts`, `profile.service.spec.ts`, `user-avatar.component.spec.ts`, `contact.component.spec.ts`, `public.routes.spec.ts` | Guards, token flow, store optimistic updates, profile API, avatar URL resolution, public contact validation/submission states and unauthenticated public routing. |
@@ -112,6 +119,22 @@ To check the OTP password-reset flow:
 5. Sign in with the new password and confirm the old session can no longer refresh.
 6. Open `/auth/reset-password` directly in a fresh tab and confirm the guard redirects
    back to `/auth/forgot-password`.
+
+To check optional two-factor authentication:
+
+1. Sign in, open **Profile**, then choose **Manage security** (or the profile menu →
+   **Security**).
+2. Confirm the card says two-factor authentication is off, then choose **Set up
+   authenticator app**.
+3. Scan the QR code with an authenticator app (or enter the setup key), submit the
+   current 6-digit code, and save the 10 backup codes shown after enabling. If the code
+   is rejected, remove older DevPortal entries, re-scan the current QR code and confirm
+   the phone's date/time is automatic.
+4. Sign out and sign in again. After the password step, confirm the app opens
+   `/auth/two-factor`; verify with the authenticator code.
+5. Sign out, sign in again, choose **Use a backup code**, and confirm one code works once.
+6. Return to **Manage security**, disable 2FA with your password and a current code, then
+   confirm the next login no longer asks for a second step.
 
 To check the public pages and contact flow:
 

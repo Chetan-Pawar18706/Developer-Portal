@@ -1,0 +1,234 @@
+<section class="security-page">
+  <header class="page-header">
+    <p class="eyebrow">Account settings</p>
+    <h1>Security</h1>
+    <p class="subtitle">
+      Two-factor authentication is optional. Add an authenticator app as a second step
+      when you sign in.
+    </p>
+  </header>
+
+  @if (pageError(); as errorMessage) {
+    <div class="error-banner" role="alert">
+      <mat-icon>error_outline</mat-icon>
+      <span>{{ errorMessage }}</span>
+    </div>
+  }
+
+  @if (loading()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+
+  @if (backupCodes().length > 0) {
+    <mat-card appearance="outlined" class="settings-card backup-card">
+      <mat-card-header>
+        <mat-card-title>Save your backup codes</mat-card-title>
+        <mat-card-subtitle>
+          Each code can be used once if you lose access to your authenticator app. They
+          will not be shown again.
+        </mat-card-subtitle>
+      </mat-card-header>
+      <mat-card-content>
+        <div class="backup-grid" aria-label="Backup codes">
+          @for (code of backupCodes(); track code) {
+            <code>{{ code }}</code>
+          }
+        </div>
+        <div class="actions">
+          <button mat-stroked-button type="button" (click)="copyBackupCodes()">
+            <mat-icon>content_copy</mat-icon>
+            Copy codes
+          </button>
+          <button mat-stroked-button type="button" (click)="downloadBackupCodes()">
+            <mat-icon>download</mat-icon>
+            Download
+          </button>
+          <button mat-button type="button" (click)="dismissBackupCodes()">Done</button>
+        </div>
+      </mat-card-content>
+    </mat-card>
+  }
+
+  @if (setup(); as setupData) {
+    <mat-card appearance="outlined" class="settings-card setup-card">
+      <mat-card-header>
+        <mat-card-title>Set up your authenticator app</mat-card-title>
+        <mat-card-subtitle>
+          Scan the QR code with Google Authenticator, Microsoft Authenticator, 1Password,
+          or another TOTP app.
+        </mat-card-subtitle>
+      </mat-card-header>
+      <mat-card-content class="setup-content">
+        <div class="qr-panel">
+          <img
+            [src]="setupData.qrCodeDataUrl"
+            alt="QR code for authenticator app setup"
+            width="220"
+            height="220"
+          />
+        </div>
+
+        <div class="setup-steps">
+          <p>1. Scan the QR code with your authenticator app.</p>
+          <p>2. Or enter this setup key manually:</p>
+          <code class="setup-secret">{{ setupData.secret }}</code>
+          <p>3. Enter the 6-digit code shown in the app to finish.</p>
+          <p class="setup-note">
+            If you already scanned an earlier code, scan this QR again or remove the old
+            DevPortal entry from your app. Also keep your phone's date and time set to
+            automatic.
+          </p>
+
+          <mat-form-field appearance="outline" class="field">
+            <mat-label>6-digit code</mat-label>
+            <input
+              matInput
+              [formControl]="setupCode"
+              inputmode="numeric"
+              maxlength="6"
+              autocomplete="one-time-code"
+              placeholder="123456"
+            />
+            @if (setupCodeError()) {
+              <mat-error>{{ setupCodeError() }}</mat-error>
+            }
+            <mat-hint>This setup expires in {{ setupData.expiresInSeconds / 60 }} minutes.</mat-hint>
+          </mat-form-field>
+
+          <div class="actions">
+            <button
+              mat-flat-button
+              color="primary"
+              type="button"
+              [disabled]="enabling()"
+              (click)="enableTwoFactor()"
+            >
+              @if (enabling()) {
+                <mat-spinner diameter="18" />
+              } @else {
+                Enable two-factor authentication
+              }
+            </button>
+            <button mat-button type="button" [disabled]="enabling()" (click)="cancelSetup()">
+              Cancel
+            </button>
+          </div>
+        </div>
+      </mat-card-content>
+    </mat-card>
+  }
+
+  <mat-card appearance="outlined" class="settings-card">
+    <mat-card-header>
+      <mat-card-title>Authenticator app</mat-card-title>
+      <mat-card-subtitle>
+        Use a time-based one-time code from an app you control.
+      </mat-card-subtitle>
+    </mat-card-header>
+    <mat-card-content>
+      <div class="status-row">
+        <div class="status-icon" [class.is-on]="enabled()">
+          <mat-icon>{{ enabled() ? 'verified_user' : 'shield' }}</mat-icon>
+        </div>
+        <div class="status-copy">
+          <strong>{{ enabled() ? 'Two-factor authentication is on' : 'Two-factor authentication is off' }}</strong>
+          <p>
+            @if (enabled()) {
+              Your account asks for an authenticator code after your password. Backup
+              codes remaining: {{ backupCodesRemaining() }}.
+            } @else {
+              Your account is protected by your password only. You can enable an
+              authenticator app whenever you want.
+            }
+          </p>
+        </div>
+        <span class="status-chip" [class.is-on]="enabled()">
+          {{ enabled() ? 'On' : 'Off' }}
+        </span>
+      </div>
+
+      @if (!loading() && !setup()) {
+        <div class="actions">
+          @if (enabled()) {
+            <button mat-stroked-button type="button" (click)="startAction('regenerate')">
+              <mat-icon>autorenew</mat-icon>
+              Regenerate backup codes
+            </button>
+            <button mat-stroked-button type="button" (click)="startAction('disable')">
+              <mat-icon>shield_off</mat-icon>
+              Turn off two-factor authentication
+            </button>
+          } @else {
+            <button
+              mat-flat-button
+              color="primary"
+              type="button"
+              [disabled]="setupLoading()"
+              (click)="beginSetup()"
+            >
+              @if (setupLoading()) {
+                <mat-spinner diameter="18" />
+              } @else {
+                Set up authenticator app
+              }
+            </button>
+          }
+        </div>
+      }
+    </mat-card-content>
+  </mat-card>
+
+  @if (actionMode() !== 'idle') {
+    <mat-card appearance="outlined" class="settings-card">
+      <mat-card-header>
+        <mat-card-title>
+          {{ actionMode() === 'disable' ? 'Turn off two-factor authentication' : 'Regenerate backup codes' }}
+        </mat-card-title>
+        <mat-card-subtitle>
+          Confirm with your password and a current authenticator or backup code.
+        </mat-card-subtitle>
+      </mat-card-header>
+      <mat-card-content>
+        @if (actionError(); as errorMessage) {
+          <div class="error-banner compact" role="alert">
+            <mat-icon>error_outline</mat-icon>
+            <span>{{ errorMessage }}</span>
+          </div>
+        }
+
+        <form class="action-form" [formGroup]="credentialsForm" (ngSubmit)="submitAction()">
+          <app-password-field
+            formControlName="password"
+            label="Password"
+            ariaLabel="Password"
+            autocomplete="current-password"
+          />
+
+          <mat-form-field appearance="outline" class="field">
+            <mat-label>Authenticator or backup code</mat-label>
+            <input
+              matInput
+              formControlName="code"
+              autocomplete="one-time-code"
+              placeholder="123456 or XXXXX-XXXXX"
+            />
+            <mat-hint>You can use a current authenticator code or one unused backup code.</mat-hint>
+          </mat-form-field>
+
+          <div class="actions">
+            <button mat-flat-button color="primary" type="submit" [disabled]="actionSubmitting()">
+              @if (actionSubmitting()) {
+                <mat-spinner diameter="18" />
+              } @else {
+                {{ actionMode() === 'disable' ? 'Turn off 2FA' : 'Generate new codes' }}
+              }
+            </button>
+            <button mat-button type="button" [disabled]="actionSubmitting()" (click)="cancelAction()">
+              Cancel
+            </button>
+          </div>
+        </form>
+      </mat-card-content>
+    </mat-card>
+  }
+</section>

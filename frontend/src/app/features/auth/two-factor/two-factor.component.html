@@ -1,0 +1,126 @@
+<app-auth-layout
+  headline="One more step."
+  subtext="Your password was correct. Confirm it is really you with your authenticator app."
+>
+  <form
+    class="auth-form"
+    [class.shake]="shake()"
+    [formGroup]="form"
+    (ngSubmit)="submit()"
+    novalidate
+  >
+    <div class="auth-heading">
+      <h2>Two-factor authentication</h2>
+      <p>
+        Enter the 6-digit code from your authenticator app for
+        <strong>{{ email() }}</strong
+        >.
+      </p>
+    </div>
+
+    @if (serverError()) {
+      <div class="auth-alert error" role="alert">
+        <mat-icon>error_outline</mat-icon>
+        <span>{{ serverError() }}</span>
+      </div>
+    }
+
+    @if (expired()) {
+      <div class="auth-alert warning" role="status">
+        <mat-icon>timer_off</mat-icon>
+        <span>
+          This challenge has expired.
+          <a routerLink="/auth/login">Sign in again</a> to receive a new one.
+        </span>
+      </div>
+    }
+
+    @if (mode() === 'totp') {
+      <div class="otp-row" role="group" aria-label="6-digit authentication code">
+        @for (control of digits.controls; track $index) {
+          <input
+            #otpInput
+            class="otp-box"
+            type="text"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            maxlength="1"
+            pattern="[0-9]*"
+            [formControl]="control"
+            [attr.aria-label]="'Authentication code digit ' + ($index + 1)"
+            (input)="onInput($index, $event)"
+            (keydown)="onKeydown($index, $event)"
+            (paste)="onPaste($index, $event)"
+          />
+        }
+      </div>
+
+      <button
+        mat-flat-button
+        type="submit"
+        class="auth-submit"
+        [disabled]="submitting() || expired()"
+      >
+        @if (submitting()) {
+          <mat-spinner diameter="18" />
+        } @else {
+          Verify code
+        }
+      </button>
+    } @else {
+      <mat-form-field appearance="outline" class="full-width">
+        <mat-icon matPrefix aria-hidden="true">key</mat-icon>
+        <mat-label>Backup code</mat-label>
+        <input
+          #backupInput
+          matInput
+          [formControl]="backupCode"
+          autocomplete="one-time-code"
+          placeholder="XXXXX-XXXXX"
+          autocapitalize="characters"
+          spellcheck="false"
+        />
+        <mat-hint>Use one of the single-use codes you saved during setup.</mat-hint>
+      </mat-form-field>
+
+      <button
+        mat-flat-button
+        type="submit"
+        class="auth-submit"
+        [disabled]="submitting() || expired()"
+      >
+        @if (submitting()) {
+          <mat-spinner diameter="18" />
+        } @else {
+          Verify backup code
+        }
+      </button>
+    }
+
+    <div class="switch-mode">
+      @if (mode() === 'totp') {
+        <span>Can't use your authenticator?</span>
+        <button mat-button type="button" (click)="useMode('backup_code')">
+          Use a backup code
+        </button>
+      } @else {
+        <span>Have your authenticator app?</span>
+        <button mat-button type="button" (click)="useMode('totp')">
+          Use an authenticator code
+        </button>
+      }
+    </div>
+
+    @if (!expired()) {
+      <p class="challenge-expiry" role="status">
+        <mat-icon>schedule</mat-icon>
+        This challenge expires in {{ expiresIn() }}s.
+      </p>
+    }
+  </form>
+
+  <div class="auth-footer-link">
+    <span>Wrong account?</span>
+    <a routerLink="/auth/login">Sign in again</a>
+  </div>
+</app-auth-layout>

@@ -6,6 +6,7 @@ import {
   passwordResetTokenGuard,
 } from './core/guards/password-reset.guard';
 import { roleGuard } from './core/guards/role.guard';
+import { twoFactorGuard } from './core/guards/two-factor.guard';
 import { PUBLIC_ROUTES } from './features/public/public.routes';
 
 export const routes: Routes = [
@@ -37,6 +38,14 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/auth/forgot-password/forgot-password.component').then(
             (module) => module.ForgotPasswordComponent,
+          ),
+      },
+      {
+        path: 'two-factor',
+        canActivate: [twoFactorGuard],
+        loadComponent: () =>
+          import('./features/auth/two-factor/two-factor.component').then(
+            (module) => module.TwoFactorComponent,
           ),
       },
       {
@@ -330,7 +339,20 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'profile/security',
+        data: {
+          title: 'Security',
+          icon: 'security',
+          description: 'Manage your optional two-factor authentication settings.',
+        },
+        loadComponent: () =>
+          import('./features/profile/security/security.component').then(
+            (module) => module.SecurityComponent,
+          ),
+      },
+      {
         path: 'profile',
+        pathMatch: 'full',
         data: {
           title: 'Profile',
           icon: 'settings',

@@ -181,6 +181,7 @@ export class MainLayoutComponent {
     const staticTitles: Record<string, string> = {
       '/notifications': 'Notifications',
       '/profile': 'Profile',
+      '/profile/security': 'Security',
     };
     const match = this.navigation().find(
       (item) => url === item.route || url.startsWith(`${item.route}/`),
@@ -302,6 +303,10 @@ export class MainLayoutComponent {
 
   openProfile(): void {
     void this.router.navigate(['/profile']);
+  }
+
+  openSecurity(): void {
+    void this.router.navigate(['/profile/security']);
   }
 
   private refreshNotifications(): void {

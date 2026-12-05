@@ -1,0 +1,88 @@
+.otp-row {
+  display: flex;
+  justify-content: center;
+  gap: 0.6rem;
+  margin: 0.25rem 0 0.15rem;
+}
+
+.otp-box {
+  width: 3rem;
+  height: 3.4rem;
+  padding: 0;
+  border: 1px solid var(--mat-sys-outline);
+  border-radius: 0.75rem;
+  background: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface);
+  font-size: 1.5rem;
+  font-weight: 700;
+  text-align: center;
+  caret-color: var(--mat-sys-primary);
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.otp-box:focus {
+  outline: none;
+  border-color: var(--mat-sys-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mat-sys-primary) 20%, transparent);
+}
+
+.otp-box.ng-invalid.ng-touched {
+  border-color: var(--status-blocked);
+}
+
+.auth-alert.warning {
+  border-color: var(--status-review-border, var(--mat-sys-outline-variant));
+  background: var(--status-review-bg, var(--mat-sys-surface-container));
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.auth-alert a {
+  color: var(--mat-sys-primary);
+  font-weight: 600;
+}
+
+.switch-mode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
+  margin-top: 0.15rem;
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 0.82rem;
+}
+
+.switch-mode button {
+  font-size: 0.82rem;
+}
+
+.challenge-expiry {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  margin: 0.1rem 0 0;
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 0.78rem;
+}
+
+.challenge-expiry mat-icon {
+  width: 1rem;
+  height: 1rem;
+  font-size: 1rem;
+}
+
+@media (max-width: 420px) {
+  .otp-row {
+    gap: 0.4rem;
+  }
+
+  .otp-box {
+    width: 2.55rem;
+    height: 3rem;
+    border-radius: 0.6rem;
+    font-size: 1.25rem;
+  }
+}

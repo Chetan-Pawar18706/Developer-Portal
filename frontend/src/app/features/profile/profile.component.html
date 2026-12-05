@@ -179,6 +179,33 @@
       </mat-card-content>
     </mat-card>
 
+    <mat-card appearance="outlined" class="settings-card security-card">
+      <mat-card-header>
+        <mat-card-title>Account security</mat-card-title>
+        <mat-card-subtitle>
+          Optional two-factor authentication adds an authenticator-app code after your
+          password.
+        </mat-card-subtitle>
+      </mat-card-header>
+      <mat-card-content>
+        <div class="security-row">
+          <div class="security-icon" [class.is-on]="twoFactorEnabled()">
+            <mat-icon>{{ twoFactorEnabled() ? 'verified_user' : 'shield' }}</mat-icon>
+          </div>
+          <div class="security-copy">
+            <strong>Two-factor authentication</strong>
+            <p>
+              {{ twoFactorEnabled() ? 'Currently on. Manage your authenticator or backup codes.' : 'Currently off. Turn it on whenever you want.' }}
+            </p>
+          </div>
+          <a mat-stroked-button routerLink="/profile/security">
+            <mat-icon>settings</mat-icon>
+            Manage security
+          </a>
+        </div>
+      </mat-card-content>
+    </mat-card>
+
     <div class="actions">
       <button mat-flat-button color="primary" type="submit" [disabled]="saving()">
         <mat-icon>save</mat-icon>

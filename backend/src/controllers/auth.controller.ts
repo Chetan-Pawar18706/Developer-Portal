@@ -1,15 +1,19 @@
 import type { Request, Response } from 'express';
 import * as authService from '../services/auth.service';
 import * as passwordResetService from '../services/passwordReset.service';
+import * as twoFactorService from '../services/twoFactor.service';
 import * as userService from '../services/user.service';
 import type {
+  EnableTwoFactorInput,
   LoginInput,
   RegisterInput,
   ResendOtpInput,
   ResetPasswordInput,
   SendOtpInput,
+  TwoFactorPasswordCodeInput,
   UpdateProfileInput,
   VerifyOtpInput,
+  VerifyTwoFactorInput,
 } from '../routes/auth.schemas';
 import { ApiError } from '../utils/ApiError';
 import {
@@ -35,8 +39,66 @@ export async function register(req: Request, res: Response): Promise<void> {
 export async function login(req: Request, res: Response): Promise<void> {
   const result = await authService.loginUser(req.body as LoginInput);
 
+  if ('twoFactorRequired' in result) {
+    sendSuccess(res, result, 'Two-factor authentication required');
+    return;
+  }
+
   res.cookie(REFRESH_COOKIE_NAME, result.refreshToken, refreshCookieOptions);
   sendSuccess(res, { user: result.user, accessToken: result.accessToken }, 'Login successful');
+}
+
+function requireUserId(req: Request): string {
+  if (!req.user) {
+    throw new ApiError(401, 'Authentication required');
+  }
+
+  return req.user.id;
+}
+
+export async function verifyTwoFactor(req: Request, res: Response): Promise<void> {
+  const result = await authService.verifyTwoFactorLogin(
+    req.body as VerifyTwoFactorInput,
+  );
+
+  res.cookie(REFRESH_COOKIE_NAME, result.refreshToken, refreshCookieOptions);
+  sendSuccess(
+    res,
+    { user: result.user, accessToken: result.accessToken },
+    'Login successful',
+  );
+}
+
+export async function getTwoFactorStatus(req: Request, res: Response): Promise<void> {
+  const status = await twoFactorService.getTwoFactorStatus(requireUserId(req));
+  sendSuccess(res, status);
+}
+
+export async function setupTwoFactor(req: Request, res: Response): Promise<void> {
+  const setup = await twoFactorService.startTwoFactorSetup(requireUserId(req));
+  sendSuccess(res, setup, 'Scan the QR code with your authenticator app');
+}
+
+export async function enableTwoFactor(req: Request, res: Response): Promise<void> {
+  const { code } = req.body as EnableTwoFactorInput;
+  const result = await twoFactorService.enableTwoFactor(requireUserId(req), code);
+  sendSuccess(res, result, 'Two-factor authentication enabled');
+}
+
+export async function disableTwoFactor(req: Request, res: Response): Promise<void> {
+  const { password, code } = req.body as TwoFactorPasswordCodeInput;
+  await twoFactorService.disableTwoFactor(requireUserId(req), password, code);
+  sendSuccess(res, null, 'Two-factor authentication disabled');
+}
+
+export async function regenerateBackupCodes(req: Request, res: Response): Promise<void> {
+  const { password, code } = req.body as TwoFactorPasswordCodeInput;
+  const result = await twoFactorService.regenerateBackupCodes(
+    requireUserId(req),
+    password,
+    code,
+  );
+  sendSuccess(res, result, 'New backup codes generated');
 }
 
 export async function refresh(req: Request, res: Response): Promise<void> {

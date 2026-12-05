@@ -11,17 +11,23 @@ import {
   refreshRateLimiter,
   registerRateLimiter,
   resetPasswordRateLimiter,
+  twoFactorManageRateLimiter,
+  twoFactorSetupRateLimiter,
+  twoFactorVerifyRateLimiter,
 } from '../middleware/rateLimit';
 import { validate } from '../middleware/validate';
 import { asyncHandler } from '../utils/asyncHandler';
 import {
+  enableTwoFactorSchema,
   loginSchema,
   registerSchema,
   resendOtpSchema,
   resetPasswordSchema,
   sendOtpSchema,
+  twoFactorPasswordCodeSchema,
   updateProfileSchema,
   verifyOtpSchema,
+  verifyTwoFactorSchema,
 } from './auth.schemas';
 
 export const authRouter = Router();
@@ -75,6 +81,50 @@ authRouter.post(
   resetPasswordRateLimiter,
   validate({ body: resetPasswordSchema }),
   asyncHandler(authController.resetPassword),
+);
+
+authRouter.post(
+  '/2fa/verify',
+  twoFactorVerifyRateLimiter,
+  validate({ body: verifyTwoFactorSchema }),
+  asyncHandler(authController.verifyTwoFactor),
+);
+
+authRouter.get(
+  '/2fa/status',
+  authenticate,
+  asyncHandler(authController.getTwoFactorStatus),
+);
+
+authRouter.post(
+  '/2fa/setup',
+  authenticate,
+  twoFactorSetupRateLimiter,
+  asyncHandler(authController.setupTwoFactor),
+);
+
+authRouter.post(
+  '/2fa/enable',
+  authenticate,
+  twoFactorSetupRateLimiter,
+  validate({ body: enableTwoFactorSchema }),
+  asyncHandler(authController.enableTwoFactor),
+);
+
+authRouter.post(
+  '/2fa/disable',
+  authenticate,
+  twoFactorManageRateLimiter,
+  validate({ body: twoFactorPasswordCodeSchema }),
+  asyncHandler(authController.disableTwoFactor),
+);
+
+authRouter.post(
+  '/2fa/backup-codes/regenerate',
+  authenticate,
+  twoFactorManageRateLimiter,
+  validate({ body: twoFactorPasswordCodeSchema }),
+  asyncHandler(authController.regenerateBackupCodes),
 );
 
 authRouter.get('/me', authenticate, asyncHandler(authController.me));

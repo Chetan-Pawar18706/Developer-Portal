@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -7,6 +14,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
+import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { ProfileService } from '../../core/services/profile.service';
 import type { UpdateProfileRequest } from '../../core/models/user.model';
@@ -34,6 +42,7 @@ const avatarUrlPattern = /^(https?:\/\/[^\s]+|\/api\/users\/[a-f\d]{24}\/avatar)
     MatInputModule,
     MatProgressBarModule,
     MatSlideToggleModule,
+    RouterLink,
     UserAvatarComponent,
   ],
   templateUrl: './profile.component.html',
@@ -48,6 +57,9 @@ export class ProfileComponent implements OnInit {
   readonly saved = signal(false);
   readonly error = signal<string | null>(null);
   readonly avatarUrl = signal<string | null>(null);
+  readonly twoFactorEnabled = computed(
+    () => this.auth.currentUser()?.twoFactorEnabled ?? false,
+  );
 
   readonly form = new FormGroup({
     name: new FormControl('', {

@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { environment } from '../../../environments/environment';
-import type { AuthResponse, User } from '../models/user.model';
+import type { AuthResponse, LoginResponse, User } from '../models/user.model';
 import { AuthService } from './auth.service';
 
 const testUser: User = {
@@ -21,6 +21,7 @@ const testUser: User = {
   linkedin: null,
   isActive: true,
   theme: 'light',
+  twoFactorEnabled: false,
   notificationPrefs: {
     emailOnAssignment: true,
     emailOnMention: true,
@@ -56,7 +57,7 @@ describe('AuthService', () => {
   });
 
   it('keeps the access token in memory after login', () => {
-    let result: AuthResponse | undefined;
+    let result: LoginResponse | undefined;
 
     service.login({ email: 'jane@example.com', password: 'Password123!' }).subscribe((response) => {
       result = response;
@@ -71,7 +72,7 @@ describe('AuthService', () => {
 
     request.flush({ success: true, data: authResponse, message: 'Login successful' });
 
-    expect(result?.accessToken).toBe('access-token');
+    expect(result && 'accessToken' in result ? result.accessToken : null).toBe('access-token');
     expect(service.accessToken()).toBe('access-token');
     expect(service.currentUser()).toEqual(testUser);
     expect(service.isLoggedIn()).toBe(true);

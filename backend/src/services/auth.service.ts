@@ -6,7 +6,20 @@ import {
   type UserTheme,
 } from '../models/user.model';
 import { ApiError } from '../utils/ApiError';
-import { hashToken, signAccessToken, signRefreshToken, verifyRefreshToken } from '../utils/token';
+import {
+  TWO_FACTOR_CHALLENGE_TTL_MS,
+  TWO_FACTOR_CHALLENGE_TTL_SECONDS,
+  hashToken,
+  signAccessToken,
+  signRefreshToken,
+  signTwoFactorToken,
+  verifyRefreshToken,
+  verifyTwoFactorToken,
+} from '../utils/token';
+import {
+  verifySecondFactor,
+  type SecondFactorMethod,
+} from './twoFactor.service';
 
 export interface PublicUser {
   id: string;
@@ -30,6 +43,7 @@ export interface PublicUser {
     emailOnReminder: boolean;
   };
   theme: UserTheme;
+  twoFactorEnabled: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -38,6 +52,21 @@ export interface AuthResult {
   user: PublicUser;
   accessToken: string;
   refreshToken: string;
+}
+
+export interface TwoFactorChallengeResult {
+  twoFactorRequired: true;
+  challengeToken: string;
+  expiresInSeconds: number;
+  email: string;
+}
+
+export type LoginResult = AuthResult | TwoFactorChallengeResult;
+
+export interface TwoFactorLoginInput {
+  challengeToken: string;
+  code: string;
+  method: SecondFactorMethod;
 }
 
 export interface RegisterInput {
@@ -74,6 +103,7 @@ export function toPublicUser(user: UserDocument): PublicUser {
       emailOnReminder: user.notificationPrefs.emailOnReminder,
     },
     theme: user.theme,
+    twoFactorEnabled: user.twoFactorEnabled,
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
   };
@@ -111,8 +141,11 @@ export async function registerUser(input: RegisterInput): Promise<AuthResult> {
   return { user: toPublicUser(user), ...tokens };
 }
 
-export async function loginUser(input: LoginInput): Promise<AuthResult> {
-  const user = await User.findOne({ email: input.email }).select('+passwordHash');
+export async function loginUser(input: LoginInput): Promise<LoginResult> {
+  const user = await User.findOne({ email: input.email }).select(
+    '+passwordHash +twoFactorChallengeHash +twoFactorChallengeExpiresAt ' +
+      '+twoFactorChallengeAttempts',
+  );
 
   if (!user) {
     throw new ApiError(401, 'Invalid email or password');
@@ -128,6 +161,97 @@ export async function loginUser(input: LoginInput): Promise<AuthResult> {
     throw new ApiError(401, 'Invalid email or password');
   }
 
+  if (user.twoFactorEnabled) {
+    const challengeToken = signTwoFactorToken(user.id);
+
+    // Only one login challenge can be active per user. Storing the hash also
+    // makes the short-lived JWT single-use and lets us count wrong attempts.
+    user.twoFactorChallengeHash = hashToken(challengeToken);
+    user.twoFactorChallengeExpiresAt = new Date(
+      Date.now() + TWO_FACTOR_CHALLENGE_TTL_MS,
+    );
+    user.twoFactorChallengeAttempts = 0;
+    await user.save();
+
+    return {
+      twoFactorRequired: true,
+      challengeToken,
+      expiresInSeconds: TWO_FACTOR_CHALLENGE_TTL_SECONDS,
+      email: user.email,
+    };
+  }
+
+  const tokens = await issueTokens(user);
+
+  return { user: toPublicUser(user), ...tokens };
+}
+
+export async function verifyTwoFactorLogin(
+  input: TwoFactorLoginInput,
+): Promise<AuthResult> {
+  let payload;
+
+  try {
+    payload = verifyTwoFactorToken(input.challengeToken);
+  } catch {
+    throw new ApiError(401, 'Two-factor session expired. Sign in again.');
+  }
+
+  const user = await User.findById(payload.sub).select(
+    '+twoFactorSecret +backupCodes +twoFactorChallengeHash ' +
+      '+twoFactorChallengeExpiresAt +twoFactorChallengeAttempts',
+  );
+
+  if (!user || !user.isActive || !user.twoFactorEnabled) {
+    throw new ApiError(401, 'Two-factor authentication is not available for this session');
+  }
+
+  const challengeIsValid = Boolean(
+    user.twoFactorChallengeHash &&
+      user.twoFactorChallengeHash === hashToken(input.challengeToken) &&
+      user.twoFactorChallengeExpiresAt &&
+      user.twoFactorChallengeExpiresAt.getTime() > Date.now(),
+  );
+
+  if (!challengeIsValid) {
+    throw new ApiError(401, 'Two-factor session expired. Sign in again.');
+  }
+
+  if (user.twoFactorChallengeAttempts >= 5) {
+    user.twoFactorChallengeHash = null;
+    user.twoFactorChallengeExpiresAt = null;
+    user.twoFactorChallengeAttempts = 0;
+    await user.save();
+    throw new ApiError(429, 'Too many incorrect attempts. Sign in again.');
+  }
+
+  const codeIsValid = await verifySecondFactor(user, input.code, input.method);
+
+  if (!codeIsValid) {
+    const nextAttempts = user.twoFactorChallengeAttempts + 1;
+
+    if (nextAttempts >= 5) {
+      user.twoFactorChallengeHash = null;
+      user.twoFactorChallengeExpiresAt = null;
+      user.twoFactorChallengeAttempts = 0;
+      await user.save();
+      throw new ApiError(429, 'Too many incorrect attempts. Sign in again.');
+    }
+
+    user.twoFactorChallengeAttempts = nextAttempts;
+    await user.save();
+
+    const remaining = 5 - nextAttempts;
+    throw new ApiError(
+      400,
+      `Invalid code. ${remaining} attempt${remaining === 1 ? '' : 's'} left.`,
+    );
+  }
+
+  // A successful verification consumes the challenge and any used backup code.
+  user.twoFactorChallengeHash = null;
+  user.twoFactorChallengeExpiresAt = null;
+  user.twoFactorChallengeAttempts = 0;
   const tokens = await issueTokens(user);
 
   return { user: toPublicUser(user), ...tokens };

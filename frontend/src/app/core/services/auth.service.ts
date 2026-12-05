@@ -5,15 +5,24 @@ import { environment } from '../../../environments/environment';
 import type { ApiResponse } from '../models/api.model';
 import type {
   AuthResponse,
+  BackupCodesResponse,
   LoginRequest,
+  LoginResponse,
   RegisterRequest,
   Role,
+  TwoFactorSetupResponse,
+  TwoFactorStatus,
   UpdateProfileRequest,
   User,
   VerifyOtpResponse,
+  VerifyTwoFactorRequest,
 } from '../models/user.model';
 
 const SESSION_HINT_KEY = 'project-platform.has-session';
+
+function isAuthResponse(result: LoginResponse): result is AuthResponse {
+  return 'accessToken' in result;
+}
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
@@ -33,11 +42,60 @@ export class AuthService {
     return role === 'admin' || role === 'pm' || role === 'developer';
   });
 
-  login(credentials: LoginRequest): Observable<AuthResponse> {
-    return this.http.post<ApiResponse<AuthResponse>>(`${this.baseUrl}/login`, credentials).pipe(
-      tap((response) => this.setSession(response.data)),
-      map((response) => response.data),
-    );
+  login(credentials: LoginRequest): Observable<LoginResponse> {
+    return this.http
+      .post<ApiResponse<LoginResponse>>(`${this.baseUrl}/login`, credentials)
+      .pipe(
+        map((response) => {
+          if (isAuthResponse(response.data)) {
+            this.setSession(response.data);
+          }
+
+          return response.data;
+        }),
+      );
+  }
+
+  verifyTwoFactor(input: VerifyTwoFactorRequest): Observable<AuthResponse> {
+    return this.http
+      .post<ApiResponse<AuthResponse>>(`${this.baseUrl}/2fa/verify`, input)
+      .pipe(
+        tap((response) => this.setSession(response.data)),
+        map((response) => response.data),
+      );
+  }
+
+  getTwoFactorStatus(): Observable<TwoFactorStatus> {
+    return this.http
+      .get<ApiResponse<TwoFactorStatus>>(`${this.baseUrl}/2fa/status`)
+      .pipe(map((response) => response.data));
+  }
+
+  setupTwoFactor(): Observable<TwoFactorSetupResponse> {
+    return this.http
+      .post<ApiResponse<TwoFactorSetupResponse>>(`${this.baseUrl}/2fa/setup`, {})
+      .pipe(map((response) => response.data));
+  }
+
+  enableTwoFactor(code: string): Observable<BackupCodesResponse> {
+    return this.http
+      .post<ApiResponse<BackupCodesResponse>>(`${this.baseUrl}/2fa/enable`, { code })
+      .pipe(map((response) => response.data));
+  }
+
+  disableTwoFactor(password: string, code: string): Observable<void> {
+    return this.http
+      .post<ApiResponse<null>>(`${this.baseUrl}/2fa/disable`, { password, code })
+      .pipe(map(() => undefined));
+  }
+
+  regenerateBackupCodes(password: string, code: string): Observable<BackupCodesResponse> {
+    return this.http
+      .post<ApiResponse<BackupCodesResponse>>(`${this.baseUrl}/2fa/backup-codes/regenerate`, {
+        password,
+        code,
+      })
+      .pipe(map((response) => response.data));
   }
 
   register(input: RegisterRequest): Observable<AuthResponse> {

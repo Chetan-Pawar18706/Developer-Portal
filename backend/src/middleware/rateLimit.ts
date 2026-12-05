@@ -93,6 +93,26 @@ export const resetPasswordRateLimiter = rateLimit(
   buildOptions({ limit: 20, message: 'Too many password reset attempts, please try again later' }),
 );
 
+export const twoFactorSetupRateLimiter = rateLimit(
+  buildOptions({
+    limit: 20,
+    message: 'Too many two-factor setup attempts, please try again later',
+    scope: 'user',
+  }),
+);
+
+export const twoFactorVerifyRateLimiter = rateLimit(
+  buildOptions({ limit: 20, message: 'Too many two-factor attempts, please try again later' }),
+);
+
+export const twoFactorManageRateLimiter = rateLimit(
+  buildOptions({
+    limit: 20,
+    message: 'Too many two-factor changes, please try again later',
+    scope: 'user',
+  }),
+);
+
 export const refreshRateLimiter = rateLimit(
   buildOptions({ limit: 60, message: 'Too many token refresh attempts, please try again later' }),
 );

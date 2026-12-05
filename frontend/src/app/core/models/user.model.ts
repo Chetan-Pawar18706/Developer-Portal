@@ -28,6 +28,7 @@ export interface User {
   isActive: boolean;
   notificationPrefs: NotificationPreferences;
   theme: UserTheme;
+  twoFactorEnabled: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -51,6 +52,40 @@ export interface DeveloperProfile {
 export interface AuthResponse {
   user: User;
   accessToken: string;
+}
+
+export interface TwoFactorChallengeResponse {
+  twoFactorRequired: true;
+  challengeToken: string;
+  expiresInSeconds: number;
+  email: string;
+}
+
+export type LoginResponse = AuthResponse | TwoFactorChallengeResponse;
+
+export interface TwoFactorStatus {
+  enabled: boolean;
+  backupCodesRemaining: number;
+  setupPending: boolean;
+}
+
+export interface TwoFactorSetupResponse {
+  secret: string;
+  otpauthUrl: string;
+  qrCodeDataUrl: string;
+  expiresInSeconds: number;
+}
+
+export interface BackupCodesResponse {
+  backupCodes: string[];
+}
+
+export type TwoFactorMethod = 'totp' | 'backup_code';
+
+export interface VerifyTwoFactorRequest {
+  challengeToken: string;
+  code: string;
+  method: TwoFactorMethod;
 }
 
 export interface LoginRequest {

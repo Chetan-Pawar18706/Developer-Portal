@@ -34,6 +34,15 @@ export interface UserAttributes {
   notificationPrefs: NotificationPreferences;
   theme: UserTheme;
   refreshTokenHash: string | null;
+  twoFactorEnabled: boolean;
+  twoFactorSecret: string | null;
+  twoFactorPendingSecret: string | null;
+  twoFactorPendingExpiresAt: Date | null;
+  backupCodes: string[];
+  backupCodesGeneratedAt: Date | null;
+  twoFactorChallengeHash: string | null;
+  twoFactorChallengeExpiresAt: Date | null;
+  twoFactorChallengeAttempts: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -167,6 +176,50 @@ const userSchema = new Schema<UserAttributes, UserModel, UserMethods>(
     refreshTokenHash: {
       type: String,
       default: null,
+      select: false,
+    },
+    twoFactorEnabled: {
+      type: Boolean,
+      default: false,
+    },
+    twoFactorSecret: {
+      type: String,
+      default: null,
+      select: false,
+    },
+    twoFactorPendingSecret: {
+      type: String,
+      default: null,
+      select: false,
+    },
+    twoFactorPendingExpiresAt: {
+      type: Date,
+      default: null,
+      select: false,
+    },
+    backupCodes: {
+      type: [String],
+      default: [],
+      select: false,
+    },
+    backupCodesGeneratedAt: {
+      type: Date,
+      default: null,
+      select: false,
+    },
+    twoFactorChallengeHash: {
+      type: String,
+      default: null,
+      select: false,
+    },
+    twoFactorChallengeExpiresAt: {
+      type: Date,
+      default: null,
+      select: false,
+    },
+    twoFactorChallengeAttempts: {
+      type: Number,
+      default: 0,
       select: false,
     },
   },

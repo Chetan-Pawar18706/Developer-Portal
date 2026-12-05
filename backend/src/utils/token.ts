@@ -15,9 +15,20 @@ export interface PasswordResetTokenPayload {
   purpose: 'password-reset';
 }
 
+export interface TwoFactorTokenPayload {
+  sub: string;
+  type: 'two-factor';
+  purpose: 'two-factor';
+  jti: string;
+}
+
 const ACCESS_TOKEN_TTL = '15m';
 const REFRESH_TOKEN_TTL = '7d';
 const PASSWORD_RESET_TOKEN_TTL = '10m';
+const TWO_FACTOR_TOKEN_TTL = '5m';
+
+export const TWO_FACTOR_CHALLENGE_TTL_SECONDS = 5 * 60;
+export const TWO_FACTOR_CHALLENGE_TTL_MS = TWO_FACTOR_CHALLENGE_TTL_SECONDS * 1000;
 
 export function signAccessToken(userId: string, role: UserRole): string {
   const payload: TokenPayload = { sub: userId, role, type: 'access' };
@@ -55,6 +66,29 @@ export function verifyPasswordResetToken(token: string): PasswordResetTokenPaylo
 
   if (payload.type !== 'password-reset' || payload.purpose !== 'password-reset') {
     throw new Error('Invalid password reset token');
+  }
+
+  return payload;
+}
+
+export function signTwoFactorToken(userId: string): string {
+  const payload: Omit<TwoFactorTokenPayload, 'jti'> = {
+    sub: userId,
+    type: 'two-factor',
+    purpose: 'two-factor',
+  };
+
+  return jwt.sign(payload, env.JWT_SECRET, {
+    expiresIn: TWO_FACTOR_TOKEN_TTL,
+    jwtid: randomUUID(),
+  });
+}
+
+export function verifyTwoFactorToken(token: string): TwoFactorTokenPayload {
+  const payload = jwt.verify(token, env.JWT_SECRET) as TwoFactorTokenPayload;
+
+  if (payload.type !== 'two-factor' || payload.purpose !== 'two-factor') {
+    throw new Error('Invalid two-factor token');
   }
 
   return payload;

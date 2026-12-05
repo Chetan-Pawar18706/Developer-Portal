@@ -22,7 +22,8 @@ their own projects, and internal comments/files are never returned to clients.
 ## Features
 
 - Authentication with 15-minute JWT access tokens and 7-day httpOnly refresh cookies,
-  password reset by email, profile settings and notification preferences.
+  password reset by email, optional authenticator-app two-factor authentication with
+  one-time backup codes, profile settings and notification preferences.
 - Developer profiles with uploaded PNG/JPEG pictures or any `http(s)` image URL, job
   title, company, location, skills, bio, website, GitHub and LinkedIn links; any
   signed-in user can view another member's public profile from the project team list and
@@ -99,6 +100,8 @@ Backend variables are validated at startup in `backend/src/config/env.ts`. Never
 | `JWT_SECRET` | Yes | — | Access-token signing secret (minimum 32 characters) |
 | `JWT_REFRESH_SECRET` | Yes | — | Refresh-token signing secret (minimum 32 characters) |
 | `JWT_RESET_SECRET` | Yes | — | Separate 10-minute password-reset token signing secret (minimum 32 characters) |
+| `TOTP_ENCRYPTION_KEY` | Yes | — | 64-character hex key (32 bytes) used to encrypt authenticator-app secrets at rest |
+| `TOTP_ISSUER` | No | `DevPortal` | Issuer name shown inside authenticator apps |
 | `CLIENT_URL` | Yes | — | Allowed browser origin for CORS |
 | `TRUST_PROXY` | No | `1` | Trusted reverse-proxy hops for rate limits/secure cookies; use `0` when exposed directly |
 | `MAIL_PROVIDER` | No | `smtp` | `smtp` or `ethereal` |
@@ -112,6 +115,15 @@ Backend variables are validated at startup in `backend/src/config/env.ts`. Never
 | `SEED_PM_PASSWORD` | No | script default | Optional seed password override (development only) |
 | `SEED_DEVELOPER_PASSWORD` | No | script default | Optional seed password override (development only) |
 | `SEED_CLIENT_PASSWORD` | No | script default | Optional seed password override (development only) |
+
+Generate a fresh `TOTP_ENCRYPTION_KEY` for each environment with
+`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. Rotating the
+key makes existing authenticator enrollments unreadable, so re-enroll after a rotation.
+
+Starting setup again within the 10-minute setup window reuses the same pending key, so
+re-scanning the QR code after a failed attempt is safe. If a current authenticator code is
+still rejected, make sure the phone's date and time are set automatically and remove any
+older DevPortal entry before scanning the latest QR code.
 
 Frontend URLs live in `frontend/src/environments/environment.ts` and
 `environment.development.ts`:
@@ -219,7 +231,7 @@ require a Bearer access token except the public auth, health, stored-avatar and
 | --- | --- |
 | Health | `GET /api/health` |
 | Contact | `POST /api/contact` (public, 5 requests/15 min/IP, honeypot field `website`); `GET /api/contact` (admin); `PATCH /api/contact/:id/status` (admin) |
-| Auth | `POST /api/auth/register`, `/login`, `/refresh`, `/logout`, `/forgot-password/send-otp`, `/forgot-password/verify-otp`, `/forgot-password/resend-otp`, `/forgot-password/reset`; `GET /api/auth/me`; `PATCH /api/auth/profile` |
+| Auth | `POST /api/auth/register`, `/login`, `/refresh`, `/logout`, `/forgot-password/send-otp`, `/forgot-password/verify-otp`, `/forgot-password/resend-otp`, `/forgot-password/reset`, `/2fa/verify`; `GET /api/auth/me`, `/2fa/status`; `POST /2fa/setup`, `/2fa/enable`, `/2fa/disable`, `/2fa/backup-codes/regenerate`; `PATCH /api/auth/profile` |
 | Users | `GET /api/users`, `GET /api/users/lookup`, `GET /api/users/:id/profile`, `GET /api/users/:id/avatar` (public image); `POST /api/users`; `PATCH /api/users/me`, `/api/users/me/avatar`, `/api/users/me/password`, `/api/users/:id/role`, `/api/users/:id/status` |
 | Projects | `GET/POST /api/projects`, `GET/PATCH/DELETE /api/projects/:id`, `PATCH /api/projects/:id/status`, `PATCH /api/projects/:id/sign-off`, `POST/DELETE /api/projects/:id/members`, `GET /api/projects/:id/activity`, `GET /api/projects/:id/report.pdf` |
 | Requirements | `GET /api/requirements`, `GET /api/projects/:id/requirements`, `POST /api/projects/:id/requirements`, `GET/PATCH /api/requirements/:id`, `PATCH /api/requirements/:id/status`, `POST /api/requirements/:id/change-request`, `GET /api/requirements/:id/progress` |
@@ -332,6 +344,7 @@ erDiagram
     string github
     string linkedin
     boolean isActive
+    boolean twoFactorEnabled
   }
   PROJECT {
     ObjectId _id PK
@@ -473,6 +486,15 @@ Fields marked `select:false` are never returned by normal API queries.
 | `notificationPrefs` | object | default all `true` | `emailOnAssignment`, `emailOnMention`, `emailOnStatusChange`, `emailOnReminder`. |
 | `theme` | enum | required, default `light` | `light` or `dark`. |
 | `refreshTokenHash` | string/null | default `null`, `select:false` | Hashed refresh token cookie. |
+| `twoFactorEnabled` | boolean | default `false` | Whether the user opted into authenticator-app 2FA. |
+| `twoFactorSecret` | string/null | default `null`, `select:false` | AES-256-GCM encrypted TOTP secret. |
+| `twoFactorPendingSecret` | string/null | default `null`, `select:false` | Encrypted secret for the in-progress setup (10-minute expiry). |
+| `twoFactorPendingExpiresAt` | date/null | default `null`, `select:false` | Expiry for the pending setup. |
+| `backupCodes` | string[] | default `[]`, `select:false` | bcrypt hashes of one-time backup codes. |
+| `backupCodesGeneratedAt` | date/null | default `null`, `select:false` | Last backup-code generation time. |
+| `twoFactorChallengeHash` | string/null | default `null`, `select:false` | Hash of the single active login challenge; cleared on success, lockout or password reset. |
+| `twoFactorChallengeExpiresAt` | date/null | default `null`, `select:false` | Five-minute login challenge expiry. |
+| `twoFactorChallengeAttempts` | number | default `0`, `select:false` | Wrong codes for the active challenge; invalidated at 5. |
 
 ### `passwordresets`
 

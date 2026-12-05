@@ -15,6 +15,7 @@ import { AuthService } from '../services/auth.service';
 const AUTH_ENDPOINTS = [
   '/auth/login',
   '/auth/register',
+  '/auth/2fa/verify',
   '/auth/refresh',
   '/auth/logout',
   '/auth/forgot-password/send-otp',

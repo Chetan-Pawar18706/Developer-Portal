@@ -20,6 +20,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { environment } from '../../../../environments/environment';
 import { AuthService } from '../../../core/services/auth.service';
+import { TwoFactorStateService } from '../../../core/services/two-factor-state.service';
 import { AuthLayoutComponent } from '../../../shared/components/auth-layout/auth-layout.component';
 import { PasswordFieldComponent } from '../../../shared/components/password-field/password-field.component';
 import { getErrorMessage } from '../../../shared/utils/http-error';
@@ -45,6 +46,7 @@ import type { DemoAccount } from './demo-accounts.dev';
 export class LoginComponent {
   private readonly formBuilder = inject(NonNullableFormBuilder);
   private readonly auth = inject(AuthService);
+  private readonly twoFactorState = inject(TwoFactorStateService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -108,10 +110,22 @@ export class LoginComponent {
     this.serverError.set(null);
 
     this.auth.login(this.form.getRawValue()).subscribe({
-      next: () => {
+      next: (result) => {
         this.submitting.set(false);
         const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
         const destination = returnUrl && returnUrl.startsWith('/') ? returnUrl : '/dashboard';
+
+        if ('twoFactorRequired' in result) {
+          this.twoFactorState.start({
+            challengeToken: result.challengeToken,
+            email: result.email,
+            expiresInSeconds: result.expiresInSeconds,
+            returnUrl: destination,
+          });
+          this.router.navigate(['/auth/two-factor']);
+          return;
+        }
+
         this.router.navigateByUrl(destination);
       },
       error: (error: HttpErrorResponse) => {

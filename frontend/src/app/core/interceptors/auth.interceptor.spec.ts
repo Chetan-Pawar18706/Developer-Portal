@@ -24,6 +24,7 @@ const testUser: User = {
   linkedin: null,
   isActive: true,
   theme: 'light',
+  twoFactorEnabled: false,
   notificationPrefs: {
     emailOnAssignment: true,
     emailOnMention: true,

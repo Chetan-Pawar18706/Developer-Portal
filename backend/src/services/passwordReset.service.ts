@@ -164,6 +164,10 @@ export async function resetPassword(resetToken: string, password: string): Promi
   // There is one stored refresh-token hash per user, so clearing it signs out
   // every device that still holds a refresh token.
   user.refreshTokenHash = null;
+  // A password reset also invalidates any half-finished 2FA login challenge.
+  user.twoFactorChallengeHash = null;
+  user.twoFactorChallengeExpiresAt = null;
+  user.twoFactorChallengeAttempts = 0;
   await user.save();
 
   await PasswordReset.deleteMany({ userId: user._id });
