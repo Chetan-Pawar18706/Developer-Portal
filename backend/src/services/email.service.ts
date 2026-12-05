@@ -12,6 +12,23 @@ export interface NotificationEmailInput {
 
 let transporterPromise: Promise<Transporter> | null = null;
 
+export const EMAIL_LOGO_CID = 'devportal-logo@devportal';
+
+/**
+ * Email clients such as Gmail block `data:` image sources. Attach the logo as
+ * an inline CID image instead so the brand mark renders in the message body.
+ */
+export const EMAIL_LOGO_ATTACHMENT = {
+  filename: 'devportal-logo.png',
+  content: Buffer.from(
+    DEVPORTAL_LOGO_DATA_URL.slice(DEVPORTAL_LOGO_DATA_URL.indexOf(',') + 1),
+    'base64',
+  ),
+  contentType: 'image/png',
+  contentDisposition: 'inline' as const,
+  cid: EMAIL_LOGO_CID,
+};
+
 export function escapeHtml(value: string): string {
   return value
     .replace(/&/g, '&amp;')
@@ -72,7 +89,7 @@ export function renderNotificationEmail(input: {
       <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:12px;overflow:hidden;">
         <tr>
           <td style="padding:18px 24px;background:#1d4ed8;color:#ffffff;font-size:20px;font-weight:700;">
-            <img src="${DEVPORTAL_LOGO_DATA_URL}" alt="DevPortal" width="28" height="28" style="display:inline-block;vertical-align:middle;margin-right:10px;border-radius:8px;" />DevPortal
+            <img src="cid:${EMAIL_LOGO_CID}" alt="DevPortal" width="28" height="28" style="display:inline-block;vertical-align:middle;margin-right:10px;border-radius:8px;" />DevPortal
           </td>
         </tr>
         <tr>
@@ -114,6 +131,7 @@ export async function sendNotificationEmail(input: NotificationEmailInput): Prom
       message: input.message,
       link: input.link,
     }),
+    attachments: [EMAIL_LOGO_ATTACHMENT],
   });
 
   if (env.MAIL_PROVIDER === 'ethereal') {
