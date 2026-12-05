@@ -1,11 +1,6 @@
+import { DEVPORTAL_LOGO_DATA_URL } from '../assets/brand-logo';
 import { env } from '../config/env';
-import {
-  EMAIL_LOGO_ATTACHMENT,
-  EMAIL_LOGO_CID,
-  escapeHtml,
-  getTransporter,
-  logEtherealPreview,
-} from './email.service';
+import { escapeHtml, getTransporter } from './email.service';
 
 const OTP_EXPIRY_MINUTES = 10;
 
@@ -15,7 +10,7 @@ function renderEmailShell(title: string, body: string): string {
       <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:12px;overflow:hidden;">
         <tr>
           <td style="padding:18px 24px;background:#1d4ed8;color:#ffffff;font-size:20px;font-weight:700;">
-            <img src="cid:${EMAIL_LOGO_CID}" alt="DevPortal" width="28" height="28" style="display:inline-block;vertical-align:middle;margin-right:10px;border-radius:8px;" />DevPortal
+            <img src="${DEVPORTAL_LOGO_DATA_URL}" alt="DevPortal" width="28" height="28" style="display:inline-block;vertical-align:middle;margin-right:10px;border-radius:8px;" />DevPortal
           </td>
         </tr>
         <tr>
@@ -42,7 +37,7 @@ export async function sendOtpEmail(to: string, otp: string): Promise<void> {
   const transporter = await getTransporter();
   const safeOtp = escapeHtml(otp);
 
-  const info = await transporter.sendMail({
+  await transporter.sendMail({
     from: env.SMTP_FROM,
     to,
     subject: 'Your DevPortal verification code',
@@ -64,10 +59,7 @@ export async function sendOtpEmail(to: string, otp: string): Promise<void> {
         <p style="margin:0;color:#6b7280;">If you didn't request a password reset, you can safely ignore this email.</p>
       `,
     ),
-    attachments: [EMAIL_LOGO_ATTACHMENT],
   });
-
-  logEtherealPreview(info, 'Ethereal OTP email');
 }
 
 export async function sendPasswordChangedEmail(to: string): Promise<void> {
@@ -77,7 +69,7 @@ export async function sendPasswordChangedEmail(to: string): Promise<void> {
 
   const transporter = await getTransporter();
 
-  const info = await transporter.sendMail({
+  await transporter.sendMail({
     from: env.SMTP_FROM,
     to,
     subject: 'Your DevPortal password was changed',
@@ -95,8 +87,5 @@ export async function sendPasswordChangedEmail(to: string): Promise<void> {
         <p style="margin:0;color:#6b7280;">If you didn't make this change, reset your password again and contact your administrator immediately.</p>
       `,
     ),
-    attachments: [EMAIL_LOGO_ATTACHMENT],
   });
-
-  logEtherealPreview(info, 'Ethereal password-changed email');
 }
