@@ -215,6 +215,60 @@ describe('PATCH /api/users/:id/status', () => {
   });
 });
 
+describe('POST /api/users/:id/2fa/reset', () => {
+  it('lets an admin reset a locked-out user and revokes their sessions', async () => {
+    const admin = await createUser({ email: 'admin@example.com', role: 'admin' });
+    const target = await createUser({ email: 'target@example.com', role: 'developer' });
+    await User.updateOne(
+      { _id: target._id },
+      {
+        $set: {
+          twoFactorEnabled: true,
+          twoFactorSecret: 'encrypted-secret',
+          twoFactorPendingSecret: 'pending-secret',
+          twoFactorPendingExpiresAt: new Date(Date.now() + 60_000),
+          backupCodes: ['backup-hash'],
+          backupCodesGeneratedAt: new Date(),
+          twoFactorChallengeHash: 'challenge-hash',
+          twoFactorChallengeExpiresAt: new Date(Date.now() + 60_000),
+          twoFactorChallengeAttempts: 2,
+        },
+        $push: { refreshTokenHashes: 'session-hash' },
+      },
+    );
+
+    const response = await request(app)
+      .post(`/api/users/${target.id}/2fa/reset`)
+      .set('Authorization', bearerToken(admin));
+
+    expect(response.status).toBe(200);
+    expect(response.body.data.user.twoFactorEnabled).toBe(false);
+
+    const stored = await User.findById(target.id).select(
+      '+twoFactorSecret +twoFactorPendingSecret +backupCodes ' +
+        '+twoFactorChallengeHash +refreshTokenHashes',
+    );
+
+    expect(stored?.twoFactorEnabled).toBe(false);
+    expect(stored?.twoFactorSecret).toBeNull();
+    expect(stored?.twoFactorPendingSecret).toBeNull();
+    expect(stored?.backupCodes).toEqual([]);
+    expect(stored?.twoFactorChallengeHash).toBeNull();
+    expect(stored?.refreshTokenHashes).toEqual([]);
+  });
+
+  it('returns 403 when a non-admin resets two-factor authentication', async () => {
+    const pm = await createUser({ email: 'pm@example.com', role: 'pm' });
+    const target = await createUser({ email: 'target@example.com', role: 'developer' });
+
+    const response = await request(app)
+      .post(`/api/users/${target.id}/2fa/reset`)
+      .set('Authorization', bearerToken(pm));
+
+    expect(response.status).toBe(403);
+  });
+});
+
 describe('PATCH /api/users/me', () => {
   it('updates the profile name and notification preferences', async () => {
     const user = await createUser({ email: 'me@example.com', role: 'developer' });

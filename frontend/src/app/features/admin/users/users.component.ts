@@ -194,6 +194,33 @@ export class UsersComponent implements OnInit {
       });
   }
 
+  resetTwoFactor(user: User): void {
+    this.confirmDialog
+      .confirm({
+        title: 'Reset two-factor authentication',
+        message: `Reset two-factor authentication for ${user.name}? Their current sessions will be signed out and they will need to set up their authenticator app again.`,
+        confirmLabel: 'Reset 2FA',
+        tone: 'warn',
+      })
+      .subscribe((confirmed) => {
+        if (!confirmed) {
+          return;
+        }
+
+        this.userAdmin.resetTwoFactor(user.id).subscribe({
+          next: (updated) => {
+            this.replaceUser(updated);
+            this.snackBar.open('Two-factor authentication reset', 'Dismiss', {
+              duration: 3000,
+            });
+          },
+          error: () => {
+            this.load();
+          },
+        });
+      });
+  }
+
   private load(): void {
     this.table.loading.set(true);
 

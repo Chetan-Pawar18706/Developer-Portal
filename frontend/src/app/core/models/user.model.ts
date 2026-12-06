@@ -26,6 +26,7 @@ export interface User {
   github: string | null;
   linkedin: string | null;
   isActive: boolean;
+  emailVerified: boolean;
   notificationPrefs: NotificationPreferences;
   theme: UserTheme;
   twoFactorEnabled: boolean;
@@ -97,6 +98,17 @@ export interface RegisterRequest {
   name: string;
   email: string;
   password: string;
+}
+
+export interface RegistrationResponse {
+  email: string;
+  verificationRequired: true;
+  expiresInSeconds: number;
+}
+
+export interface VerifyEmailRequest {
+  email: string;
+  otp: string;
 }
 
 export interface VerifyOtpResponse {

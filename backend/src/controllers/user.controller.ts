@@ -49,6 +49,12 @@ export async function updateUserStatus(req: Request, res: Response): Promise<voi
   sendSuccess(res, { user }, 'User status updated');
 }
 
+export async function resetUserTwoFactor(req: Request, res: Response): Promise<void> {
+  const user = await userService.resetUserTwoFactor(req.params.id);
+
+  sendSuccess(res, { user }, 'Two-factor authentication reset');
+}
+
 export async function updateMe(req: Request, res: Response): Promise<void> {
   const actor = requireActor(req);
   const user = await userService.updateProfile(actor.id, req.body as UpdateProfileInput);

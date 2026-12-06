@@ -32,6 +32,9 @@ export const resetPasswordSchema = z.object({
   password: z.string().min(8).max(128),
 });
 
+export const verifyEmailSchema = verifyOtpSchema;
+export const resendEmailVerificationSchema = sendOtpSchema;
+
 const totpCodeSchema = z
   .string()
   .trim()
@@ -72,6 +75,8 @@ export type SendOtpInput = z.infer<typeof sendOtpSchema>;
 export type ResendOtpInput = z.infer<typeof resendOtpSchema>;
 export type VerifyOtpInput = z.infer<typeof verifyOtpSchema>;
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+export type VerifyEmailInput = z.infer<typeof verifyEmailSchema>;
+export type ResendEmailVerificationInput = z.infer<typeof resendEmailVerificationSchema>;
 export type TwoFactorSetupInput = z.infer<typeof twoFactorSetupSchema>;
 export type EnableTwoFactorInput = z.infer<typeof enableTwoFactorSchema>;
 export type VerifyTwoFactorInput = z.infer<typeof verifyTwoFactorSchema>;

@@ -1,9 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import {
-  ChangeDetectionStrategy,
   Component,
   ElementRef,
-  computed,
   inject,
   signal,
 } from '@angular/core';
@@ -28,7 +26,6 @@ import type { DemoAccount } from './demo-accounts.dev';
 
 @Component({
   selector: 'app-login',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     ReactiveFormsModule,
     MatButtonModule,
@@ -63,7 +60,7 @@ export class LoginComponent {
   readonly shake = signal(false);
   readonly demoAccounts = signal<readonly DemoAccount[]>([]);
 
-  readonly emailError = computed(() => {
+  readonly emailError = (): string => {
     const control = this.form.controls.email;
     if (!control.touched) {
       return '';
@@ -73,9 +70,9 @@ export class LoginComponent {
     }
 
     return control.hasError('email') ? 'Enter a valid email address.' : '';
-  });
+  };
 
-  readonly passwordError = computed(() => {
+  readonly passwordError = (): string => {
     const control = this.form.controls.password;
     if (!control.touched) {
       return '';
@@ -85,7 +82,7 @@ export class LoginComponent {
     }
 
     return control.hasError('minlength') ? 'Password must be at least 8 characters.' : '';
-  });
+  };
 
   constructor() {
     if (!environment.production) {
@@ -130,7 +127,16 @@ export class LoginComponent {
       },
       error: (error: HttpErrorResponse) => {
         this.submitting.set(false);
-        this.serverError.set(getErrorMessage(error, 'Unable to sign in. Please try again.'));
+        const message = getErrorMessage(error, 'Unable to sign in. Please try again.');
+
+        if (error.status === 403 && message.toLowerCase().includes('verify your email')) {
+          void this.router.navigate(['/auth/verify-email'], {
+            queryParams: { email: this.form.controls.email.value },
+          });
+          return;
+        }
+
+        this.serverError.set(message);
         this.triggerShake();
       },
     });

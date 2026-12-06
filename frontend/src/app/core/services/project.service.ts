@@ -63,8 +63,14 @@ export class ProjectService {
 
   archive(projectId: string): Observable<Project> {
     return this.http
-      .delete<ApiResponse<{ project: Project }>>(`${this.baseUrl}/${projectId}`)
+      .patch<ApiResponse<{ project: Project }>>(`${this.baseUrl}/${projectId}/archive`, {})
       .pipe(map((response) => response.data.project));
+  }
+
+  delete(projectId: string): Observable<void> {
+    return this.http
+      .delete<ApiResponse<{ deleted: true }>>(`${this.baseUrl}/${projectId}`)
+      .pipe(map(() => undefined));
   }
 
   addMember(projectId: string, member: AddProjectMemberRequest): Observable<Project> {

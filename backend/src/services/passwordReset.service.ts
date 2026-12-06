@@ -59,7 +59,7 @@ async function issueOtp(email: string): Promise<void> {
       },
     },
     {
-      new: true,
+      returnDocument: 'after',
       upsert: true,
       setDefaultsOnInsert: true,
     },
@@ -161,9 +161,9 @@ export async function resetPassword(resetToken: string, password: string): Promi
   }
 
   user.passwordHash = await hashPassword(password);
-  // There is one stored refresh-token hash per user, so clearing it signs out
-  // every device that still holds a refresh token.
+  // Clear every device that still holds a refresh token.
   user.refreshTokenHash = null;
+  user.refreshTokenHashes = [];
   // A password reset also invalidates any half-finished 2FA login challenge.
   user.twoFactorChallengeHash = null;
   user.twoFactorChallengeExpiresAt = null;

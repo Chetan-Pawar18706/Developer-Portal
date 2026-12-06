@@ -1,0 +1,27 @@
+{
+  "name": "developer-portal",
+  "version": "1.0.0",
+  "description": "This platform manages the full delivery conversation between a client and a software team. A client creates a project, submits requirements, follows task progress, raises issues, discusses changes in comments, exchanges files and signs off on delivery. The delivery team reviews requirements, creates and assigns tasks, updates status, logs time and publishes deliverables.",
+  "main": "index.js",
+  "dependencies": {
+    "playwright": "^1.65.1",
+    "playwright-core": "^1.65.1",
+    "undici-types": "^8.9.0"
+  },
+  "devDependencies": {},
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Chetan-Pawar18706/Developer-Portal.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/Chetan-Pawar18706/Developer-Portal/issues"
+  },
+  "homepage": "https://github.com/Chetan-Pawar18706/Developer-Portal#readme"
+}

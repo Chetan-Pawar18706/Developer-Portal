@@ -9,7 +9,7 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatDialog } from '@angular/material/dialog';
@@ -124,6 +124,7 @@ export class ProjectOverviewComponent {
   private readonly dialog = inject(MatDialog);
   private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly router = inject(Router);
   private readonly dashboardService = inject(DashboardService);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -139,6 +140,8 @@ export class ProjectOverviewComponent {
     const role = this.auth.role();
     return role === 'admin' || role === 'pm';
   });
+
+  readonly isAdmin = computed(() => this.auth.role() === 'admin');
 
   readonly actions = computed(() =>
     buildStatusActions(
@@ -284,6 +287,47 @@ export class ProjectOverviewComponent {
 
         this.store.removeMember(project.id, userId).subscribe({
           next: () => this.snackBar.open('Team member removed', 'Dismiss', { duration: 3000 }),
+        });
+      });
+  }
+
+  archiveProject(project: Project): void {
+    this.confirmDialog
+      .confirm({
+        title: 'Archive project',
+        message: `Archive "${project.title}"? It will leave the active portfolio but stay available for reporting.`,
+        confirmLabel: 'Archive',
+        tone: 'warn',
+      })
+      .subscribe((confirmed) => {
+        if (!confirmed) {
+          return;
+        }
+
+        this.store.archive(project.id).subscribe({
+          next: () => this.snackBar.open('Project archived', 'Dismiss', { duration: 3000 }),
+        });
+      });
+  }
+
+  deleteProject(project: Project): void {
+    this.confirmDialog
+      .confirm({
+        title: 'Delete project permanently',
+        message: `Permanently delete "${project.title}"? All requirements, tasks, issues, comments, files and activity for this project will be removed. This cannot be undone.`,
+        confirmLabel: 'Delete permanently',
+        tone: 'warn',
+      })
+      .subscribe((confirmed) => {
+        if (!confirmed) {
+          return;
+        }
+
+        this.store.delete(project.id).subscribe({
+          next: () => {
+            this.snackBar.open('Project deleted', 'Dismiss', { duration: 3000 });
+            void this.router.navigate(['/projects']);
+          },
         });
       });
   }

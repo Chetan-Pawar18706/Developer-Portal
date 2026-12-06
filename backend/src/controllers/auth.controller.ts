@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import * as authService from '../services/auth.service';
+import * as emailVerificationService from '../services/emailVerification.service';
 import * as passwordResetService from '../services/passwordReset.service';
 import * as twoFactorService from '../services/twoFactor.service';
 import * as userService from '../services/user.service';
@@ -7,12 +8,14 @@ import type {
   EnableTwoFactorInput,
   LoginInput,
   RegisterInput,
+  ResendEmailVerificationInput,
   ResendOtpInput,
   ResetPasswordInput,
   SendOtpInput,
   TwoFactorPasswordCodeInput,
   TwoFactorSetupInput,
   UpdateProfileInput,
+  VerifyEmailInput,
   VerifyOtpInput,
   VerifyTwoFactorInput,
 } from '../routes/auth.schemas';
@@ -28,12 +31,33 @@ import { sendSuccess } from '../utils/response';
 export async function register(req: Request, res: Response): Promise<void> {
   const result = await authService.registerUser(req.body as RegisterInput);
 
+  sendSuccess(
+    res,
+    result,
+    'Account created. Check your email for the verification code.',
+    201,
+  );
+}
+
+export async function verifyEmail(req: Request, res: Response): Promise<void> {
+  const result = await authService.verifyEmail(req.body as VerifyEmailInput);
+
   res.cookie(REFRESH_COOKIE_NAME, result.refreshToken, refreshCookieOptions);
   sendSuccess(
     res,
     { user: result.user, accessToken: result.accessToken },
-    'Registration successful',
-    201,
+    'Email verified successfully',
+  );
+}
+
+export async function resendEmailVerification(req: Request, res: Response): Promise<void> {
+  const { email } = req.body as ResendEmailVerificationInput;
+
+  await emailVerificationService.resendEmailVerification(email);
+  sendSuccess(
+    res,
+    null,
+    'If that email is registered and unverified, a new verification code has been sent',
   );
 }
 

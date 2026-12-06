@@ -202,10 +202,18 @@ projectRouter.patch(
   asyncHandler(projectController.updateProject),
 );
 
-projectRouter.delete(
-  '/:id',
+projectRouter.patch(
+  '/:id/archive',
   allow('admin', 'pm'),
   validate({ params: projectIdParamSchema }),
   projectAccess,
   asyncHandler(projectController.archiveProject),
+);
+
+projectRouter.delete(
+  '/:id',
+  allow('admin'),
+  validate({ params: projectIdParamSchema }),
+  projectAccess,
+  asyncHandler(projectController.deleteProject),
 );

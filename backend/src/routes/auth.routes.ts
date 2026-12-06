@@ -21,12 +21,14 @@ import {
   enableTwoFactorSchema,
   loginSchema,
   registerSchema,
+  resendEmailVerificationSchema,
   resendOtpSchema,
   resetPasswordSchema,
   sendOtpSchema,
   twoFactorPasswordCodeSchema,
   twoFactorSetupSchema,
   updateProfileSchema,
+  verifyEmailSchema,
   verifyOtpSchema,
   verifyTwoFactorSchema,
 } from './auth.schemas';
@@ -45,6 +47,23 @@ authRouter.post(
   loginRateLimiter,
   validate({ body: loginSchema }),
   asyncHandler(authController.login),
+);
+
+authRouter.post(
+  '/verify-email',
+  otpVerifyIpRateLimiter,
+  otpVerifyEmailRateLimiter,
+  validate({ body: verifyEmailSchema }),
+  asyncHandler(authController.verifyEmail),
+);
+
+authRouter.post(
+  '/resend-email-verification',
+  otpSendCooldownRateLimiter,
+  otpSendIpRateLimiter,
+  otpSendEmailRateLimiter,
+  validate({ body: resendEmailVerificationSchema }),
+  asyncHandler(authController.resendEmailVerification),
 );
 
 authRouter.post('/refresh', refreshRateLimiter, asyncHandler(authController.refresh));

@@ -17,9 +17,16 @@ import {
   verifyTwoFactorToken,
 } from '../utils/token';
 import {
+  issueEmailVerification,
+  verifyEmailCode,
+} from './emailVerification.service';
+import {
   verifySecondFactor,
   type SecondFactorMethod,
 } from './twoFactor.service';
+
+const MAX_ACTIVE_SESSIONS = 10;
+const EMAIL_VERIFICATION_TTL_SECONDS = 10 * 60;
 
 export interface PublicUser {
   id: string;
@@ -36,6 +43,7 @@ export interface PublicUser {
   github: string | null;
   linkedin: string | null;
   isActive: boolean;
+  emailVerified: boolean;
   notificationPrefs: {
     emailOnAssignment: boolean;
     emailOnMention: boolean;
@@ -75,6 +83,17 @@ export interface RegisterInput {
   password: string;
 }
 
+export interface RegistrationResult {
+  email: string;
+  verificationRequired: true;
+  expiresInSeconds: number;
+}
+
+export interface VerifyEmailInput {
+  email: string;
+  otp: string;
+}
+
 export interface LoginInput {
   email: string;
   password: string;
@@ -96,6 +115,7 @@ export function toPublicUser(user: UserDocument): PublicUser {
     github: user.github,
     linkedin: user.linkedin,
     isActive: user.isActive,
+    emailVerified: user.emailVerified,
     notificationPrefs: {
       emailOnAssignment: user.notificationPrefs.emailOnAssignment,
       emailOnMention: user.notificationPrefs.emailOnMention,
@@ -114,14 +134,21 @@ async function issueTokens(
 ): Promise<{ accessToken: string; refreshToken: string }> {
   const accessToken = signAccessToken(user.id, user.role);
   const refreshToken = signRefreshToken(user.id, user.role);
+  const currentHashes = Array.isArray(user.refreshTokenHashes)
+    ? user.refreshTokenHashes
+    : [];
 
-  user.refreshTokenHash = hashToken(refreshToken);
+  user.refreshTokenHashes = [...currentHashes, hashToken(refreshToken)].slice(
+    -MAX_ACTIVE_SESSIONS,
+  );
+  // Keep the legacy field empty so old deployments do not keep a usable session.
+  user.refreshTokenHash = null;
   await user.save();
 
   return { accessToken, refreshToken };
 }
 
-export async function registerUser(input: RegisterInput): Promise<AuthResult> {
+export async function registerUser(input: RegisterInput): Promise<RegistrationResult> {
   const existingUser = await User.exists({ email: input.email });
 
   if (existingUser) {
@@ -134,8 +161,26 @@ export async function registerUser(input: RegisterInput): Promise<AuthResult> {
     email: input.email,
     passwordHash,
     role: 'client',
+    emailVerified: false,
   });
 
+  try {
+    await issueEmailVerification(user);
+  } catch (error: unknown) {
+    await User.deleteOne({ _id: user._id });
+    console.error('Failed to queue the email verification message:', error);
+    throw new ApiError(502, 'Unable to send the verification email. Please try again.');
+  }
+
+  return {
+    email: user.email,
+    verificationRequired: true,
+    expiresInSeconds: EMAIL_VERIFICATION_TTL_SECONDS,
+  };
+}
+
+export async function verifyEmail(input: VerifyEmailInput): Promise<AuthResult> {
+  const user = await verifyEmailCode(input.email, input.otp);
   const tokens = await issueTokens(user);
 
   return { user: toPublicUser(user), ...tokens };
@@ -143,8 +188,8 @@ export async function registerUser(input: RegisterInput): Promise<AuthResult> {
 
 export async function loginUser(input: LoginInput): Promise<LoginResult> {
   const user = await User.findOne({ email: input.email }).select(
-    '+passwordHash +twoFactorChallengeHash +twoFactorChallengeExpiresAt ' +
-      '+twoFactorChallengeAttempts',
+    '+passwordHash +refreshTokenHashes +twoFactorChallengeHash ' +
+      '+twoFactorChallengeExpiresAt +twoFactorChallengeAttempts',
   );
 
   if (!user) {
@@ -159,6 +204,13 @@ export async function loginUser(input: LoginInput): Promise<LoginResult> {
 
   if (!passwordMatches) {
     throw new ApiError(401, 'Invalid email or password');
+  }
+
+  if (!user.emailVerified) {
+    throw new ApiError(
+      403,
+      'Please verify your email address before signing in',
+    );
   }
 
   if (user.twoFactorEnabled) {
@@ -198,12 +250,17 @@ export async function verifyTwoFactorLogin(
   }
 
   const user = await User.findById(payload.sub).select(
-    '+twoFactorSecret +backupCodes +twoFactorChallengeHash ' +
-      '+twoFactorChallengeExpiresAt +twoFactorChallengeAttempts',
+    '+twoFactorSecret +backupCodes +refreshTokenHashes ' +
+      '+twoFactorChallengeHash +twoFactorChallengeExpiresAt ' +
+      '+twoFactorChallengeAttempts',
   );
 
   if (!user || !user.isActive || !user.twoFactorEnabled) {
     throw new ApiError(401, 'Two-factor authentication is not available for this session');
+  }
+
+  if (!user.emailVerified) {
+    throw new ApiError(403, 'Please verify your email address before signing in');
   }
 
   const challengeIsValid = Boolean(
@@ -274,16 +331,26 @@ export async function refreshSession(refreshToken: string | undefined): Promise<
     throw new ApiError(401, 'Invalid refresh token');
   }
 
-  const user = await User.findById(payload.sub).select('+refreshTokenHash');
+  const user = await User.findById(payload.sub).select(
+    '+refreshTokenHash +refreshTokenHashes',
+  );
 
   if (!user || !user.isActive) {
     throw new ApiError(401, 'Invalid refresh token');
   }
 
-  if (!user.refreshTokenHash || user.refreshTokenHash !== hashToken(refreshToken)) {
+  const currentHash = hashToken(refreshToken);
+  const hashes = Array.isArray(user.refreshTokenHashes) ? user.refreshTokenHashes : [];
+  const isKnownSession =
+    hashes.includes(currentHash) || user.refreshTokenHash === currentHash;
+
+  if (!isKnownSession) {
     throw new ApiError(401, 'Invalid refresh token');
   }
 
+  // Rotate only the presented session so other devices stay signed in.
+  user.refreshTokenHashes = hashes.filter((tokenHash) => tokenHash !== currentHash);
+  user.refreshTokenHash = null;
   const tokens = await issueTokens(user);
 
   return { user: toPublicUser(user), ...tokens };
@@ -296,7 +363,10 @@ export async function logoutUser(refreshToken: string | undefined): Promise<void
 
   try {
     const payload = verifyRefreshToken(refreshToken);
-    await User.findByIdAndUpdate(payload.sub, { $set: { refreshTokenHash: null } });
+    await User.findByIdAndUpdate(payload.sub, {
+      $pull: { refreshTokenHashes: hashToken(refreshToken) },
+      $set: { refreshTokenHash: null },
+    });
   } catch {
     // Logout is idempotent; an invalid or expired token still clears the cookie.
   }

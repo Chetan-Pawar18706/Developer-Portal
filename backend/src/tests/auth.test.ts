@@ -14,10 +14,16 @@ const newUser = {
 };
 
 let sentOtp = '';
+let sentVerificationOtp = '';
 
 jest.spyOn(mailService, 'sendOtpEmail').mockImplementation(async (_to, otp) => {
   sentOtp = otp;
 });
+jest
+  .spyOn(mailService, 'sendEmailVerificationEmail')
+  .mockImplementation(async (_to, otp) => {
+    sentVerificationOtp = otp;
+  });
 jest.spyOn(mailService, 'sendPasswordChangedEmail').mockResolvedValue();
 
 function getRefreshCookie(response: request.Response): string {
@@ -49,24 +55,29 @@ afterAll(async () => {
 
 afterEach(async () => {
   sentOtp = '';
+  sentVerificationOtp = '';
   await clearTestDatabase();
 });
 
 describe('POST /api/auth/register', () => {
-  it('registers a client and returns tokens', async () => {
+  it('registers a client and queues email verification', async () => {
     const response = await request(app).post('/api/auth/register').send(newUser);
 
     expect(response.status).toBe(201);
     expect(response.body.success).toBe(true);
-    expect(response.body.data.user).toMatchObject({
-      name: newUser.name,
+    expect(response.body.data).toMatchObject({
       email: newUser.email,
-      role: 'client',
-      isActive: true,
+      verificationRequired: true,
     });
-    expect(response.body.data.user.passwordHash).toBeUndefined();
-    expect(typeof response.body.data.accessToken).toBe('string');
-    expect(getRefreshCookie(response)).toContain(REFRESH_COOKIE_NAME);
+    expect(response.body.data.accessToken).toBeUndefined();
+    expect(response.headers['set-cookie']).toBeUndefined();
+    expect(sentVerificationOtp).toMatch(/^\d{6}$/);
+
+    const user = await User.findOne({ email: newUser.email });
+
+    expect(user).not.toBeNull();
+    expect(user?.emailVerified).toBe(false);
+    expect(user?.passwordHash).toBeUndefined();
   });
 
   it('ignores a client-supplied role and always creates a client', async () => {
@@ -75,7 +86,9 @@ describe('POST /api/auth/register', () => {
       .send({ ...newUser, role: 'admin' });
 
     expect(response.status).toBe(201);
-    expect(response.body.data.user.role).toBe('client');
+
+    const user = await User.findOne({ email: newUser.email });
+    expect(user?.role).toBe('client');
   });
 
   it('rejects a duplicate email with 409', async () => {
@@ -104,6 +117,53 @@ describe('POST /api/auth/register', () => {
     expect(user).not.toBeNull();
     expect(user?.passwordHash).not.toBe(defaultPassword);
     await expect(user?.comparePassword(defaultPassword)).resolves.toBe(true);
+  });
+});
+
+describe('email verification', () => {
+  it('verifies the email address and starts a session', async () => {
+    await request(app).post('/api/auth/register').send(newUser);
+
+    const response = await request(app)
+      .post('/api/auth/verify-email')
+      .send({ email: newUser.email, otp: sentVerificationOtp });
+
+    expect(response.status).toBe(200);
+    expect(typeof response.body.data.accessToken).toBe('string');
+    expect(response.body.data.user.emailVerified).toBe(true);
+    expect(getRefreshCookie(response)).toContain(REFRESH_COOKIE_NAME);
+
+    const user = await User.findOne({ email: newUser.email });
+    expect(user?.emailVerified).toBe(true);
+  });
+
+  it('rejects an incorrect verification code', async () => {
+    await request(app).post('/api/auth/register').send(newUser);
+
+    const wrongOtp = sentVerificationOtp === '000000' ? '111111' : '000000';
+    const response = await request(app)
+      .post('/api/auth/verify-email')
+      .send({ email: newUser.email, otp: wrongOtp });
+
+    expect(response.status).toBe(400);
+    expect(response.body.message).toContain('Invalid verification code');
+  });
+
+  it('resends verification codes without revealing account state', async () => {
+    await request(app).post('/api/auth/register').send(newUser);
+
+    const response = await request(app)
+      .post('/api/auth/resend-email-verification')
+      .send({ email: newUser.email });
+
+    expect(response.status).toBe(200);
+    expect(sentVerificationOtp).toMatch(/^\d{6}$/);
+
+    const unknownResponse = await request(app)
+      .post('/api/auth/resend-email-verification')
+      .send({ email: 'missing@example.com' });
+
+    expect(unknownResponse.status).toBe(200);
   });
 });
 
@@ -152,6 +212,21 @@ describe('POST /api/auth/login', () => {
     expect(response.body.message).toBe('Account is deactivated');
   });
 
+  it('blocks a user who has not verified their email address', async () => {
+    await createUser({
+      email: newUser.email,
+      password: defaultPassword,
+      emailVerified: false,
+    });
+
+    const response = await request(app)
+      .post('/api/auth/login')
+      .send({ email: newUser.email, password: defaultPassword });
+
+    expect(response.status).toBe(403);
+    expect(response.body.message).toContain('verify your email');
+  });
+
   it('returns a validation error when the password is missing', async () => {
     const response = await request(app)
       .post('/api/auth/login')
@@ -164,10 +239,11 @@ describe('POST /api/auth/login', () => {
 
 describe('GET /api/auth/me', () => {
   it('returns the current user for a valid access token', async () => {
-    const registerResponse = await request(app)
-      .post('/api/auth/register')
-      .send(newUser);
-    const accessToken = registerResponse.body.data.accessToken as string;
+    const user = await createUser({ email: newUser.email });
+    const loginResponse = await request(app)
+      .post('/api/auth/login')
+      .send({ email: user.email, password: defaultPassword });
+    const accessToken = loginResponse.body.data.accessToken as string;
 
     const response = await request(app)
       .get('/api/auth/me')
@@ -195,10 +271,11 @@ describe('GET /api/auth/me', () => {
 
 describe('POST /api/auth/refresh', () => {
   it('rotates the refresh token and invalidates the previous one', async () => {
-    const registerResponse = await request(app)
-      .post('/api/auth/register')
-      .send(newUser);
-    const firstRefreshCookie = getRefreshCookie(registerResponse);
+    const user = await createUser({ email: newUser.email });
+    const loginResponse = await request(app)
+      .post('/api/auth/login')
+      .send({ email: user.email, password: defaultPassword });
+    const firstRefreshCookie = getRefreshCookie(loginResponse);
 
     const refreshResponse = await request(app)
       .post('/api/auth/refresh')
@@ -217,6 +294,32 @@ describe('POST /api/auth/refresh', () => {
     expect(reuseResponse.status).toBe(401);
   });
 
+  it('keeps multiple device sessions active independently', async () => {
+    const user = await createUser({ email: newUser.email });
+    const firstLogin = await request(app)
+      .post('/api/auth/login')
+      .send({ email: user.email, password: defaultPassword });
+    const secondLogin = await request(app)
+      .post('/api/auth/login')
+      .send({ email: user.email, password: defaultPassword });
+
+    const firstCookie = getRefreshCookie(firstLogin);
+    const secondCookie = getRefreshCookie(secondLogin);
+    expect(firstCookie).not.toBe(secondCookie);
+
+    const firstRefresh = await request(app)
+      .post('/api/auth/refresh')
+      .set('Cookie', firstCookie);
+    const secondRefresh = await request(app)
+      .post('/api/auth/refresh')
+      .set('Cookie', secondCookie);
+
+    expect(firstRefresh.status).toBe(200);
+    expect(secondRefresh.status).toBe(200);
+    expect(getRefreshCookie(firstRefresh)).not.toBe(firstCookie);
+    expect(getRefreshCookie(secondRefresh)).not.toBe(secondCookie);
+  });
+
   it('rejects a request without a refresh cookie', async () => {
     const response = await request(app).post('/api/auth/refresh');
 
@@ -226,10 +329,11 @@ describe('POST /api/auth/refresh', () => {
 
 describe('POST /api/auth/logout', () => {
   it('clears the refresh cookie and invalidates the session', async () => {
-    const registerResponse = await request(app)
-      .post('/api/auth/register')
-      .send(newUser);
-    const refreshCookie = getRefreshCookie(registerResponse);
+    const user = await createUser({ email: newUser.email });
+    const loginResponse = await request(app)
+      .post('/api/auth/login')
+      .send({ email: user.email, password: defaultPassword });
+    const refreshCookie = getRefreshCookie(loginResponse);
 
     const logoutResponse = await request(app)
       .post('/api/auth/logout')

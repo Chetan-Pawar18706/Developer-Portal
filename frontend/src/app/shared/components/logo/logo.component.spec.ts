@@ -40,10 +40,10 @@ describe('LogoComponent', () => {
     const element = fixture.nativeElement as HTMLElement;
     const logos = element.querySelectorAll('app-logo');
 
-    expect(logos[0]?.classList.contains('size-sm')).toBeTrue();
-    expect(logos[1]?.classList.contains('size-md')).toBeTrue();
-    expect(logos[2]?.classList.contains('size-lg')).toBeTrue();
-    expect(logos[3]?.classList.contains('size-md')).toBeTrue();
+    expect(logos[0]?.classList.contains('size-sm')).toBe(true);
+    expect(logos[1]?.classList.contains('size-md')).toBe(true);
+    expect(logos[2]?.classList.contains('size-lg')).toBe(true);
+    expect(logos[3]?.classList.contains('size-md')).toBe(true);
   });
 
   it('uses unique gradient ids so multiple logos do not collide', () => {

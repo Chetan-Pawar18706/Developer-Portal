@@ -76,17 +76,21 @@ describe('LoginComponent', () => {
       .querySelector<HTMLFormElement>('form')
       ?.dispatchEvent(new Event('submit'));
     fixture.detectChanges();
-    expect(fixture.componentInstance.submitting()).toBeTrue();
+    expect(fixture.componentInstance.submitting()).toBe(true);
     expect((fixture.nativeElement as HTMLElement).querySelector('mat-spinner')).toBeTruthy();
 
     loginResult = throwError(
-      () => new HttpErrorResponse({ error: { message: 'Bad credentials' } }),
+      () =>
+        new HttpErrorResponse({
+          status: 400,
+          error: { message: 'Bad credentials' },
+        }),
     );
     (fixture.nativeElement as HTMLElement)
       .querySelector<HTMLFormElement>('form')
       ?.dispatchEvent(new Event('submit'));
     fixture.detectChanges();
-    expect(fixture.componentInstance.submitting()).toBeFalse();
+    expect(fixture.componentInstance.submitting()).toBe(false);
     expect(text()).toContain('Bad credentials');
   });
 
@@ -95,7 +99,7 @@ describe('LoginComponent', () => {
   });
 
   it('disables the shake and entrance animations for reduced motion', () => {
-    const css = readFileSync(new URL('../../../styles.scss', import.meta.url), 'utf8');
+    const css = readFileSync(`${process.cwd()}/src/styles.scss`, 'utf8');
 
     expect(css).toContain('@keyframes auth-shake');
     expect(css).toContain('@media (prefers-reduced-motion: reduce)');

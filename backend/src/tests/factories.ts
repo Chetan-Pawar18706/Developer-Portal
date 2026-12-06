@@ -26,6 +26,7 @@ export interface CreateUserOptions {
   password?: string;
   role?: UserRole;
   isActive?: boolean;
+  emailVerified?: boolean;
   notificationPrefs?: Partial<NotificationPreferences>;
 }
 
@@ -36,6 +37,7 @@ export async function createUser(options: CreateUserOptions = {}): Promise<UserD
     password = defaultPassword,
     role = 'client',
     isActive = true,
+    emailVerified = true,
     notificationPrefs = {},
   } = options;
 
@@ -45,6 +47,7 @@ export async function createUser(options: CreateUserOptions = {}): Promise<UserD
     passwordHash: await hashPassword(password),
     role,
     isActive,
+    emailVerified,
     notificationPrefs: {
       emailOnAssignment: true,
       emailOnMention: true,

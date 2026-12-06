@@ -1,5 +1,6 @@
 import type { QueryFilter } from 'mongoose';
 import { Types } from 'mongoose';
+import { env } from '../config/env';
 import {
   ActivityLog,
   type ActivityEntityType,
@@ -11,7 +12,11 @@ import {
   type ProjectPriority,
   type ProjectStatus,
 } from '../models/project.model';
+import { Comment } from '../models/comment.model';
+import { File } from '../models/file.model';
 import { Issue } from '../models/issue.model';
+import { Notification } from '../models/notification.model';
+import { Requirement } from '../models/requirement.model';
 import { Task } from '../models/task.model';
 import { User, type UserAttributes, type UserRole } from '../models/user.model';
 import { ApiError } from '../utils/ApiError';
@@ -26,6 +31,7 @@ import type {
 import { revokeProjectAccess } from '../sockets/socket.server';
 import { logActivity } from './activity.service';
 import { notifyProjectTeam } from './notification.service';
+import { storageService } from './storage.service';
 
 export const PROJECT_STATUS_TRANSITIONS: Record<ProjectStatus, readonly ProjectStatus[]> = {
   draft: ['submitted'],
@@ -541,6 +547,57 @@ export async function archiveProject(
   });
 
   return getProject(project.id);
+}
+
+export async function deleteProject(
+  project: ProjectDocument,
+  actor: ProjectActor,
+): Promise<void> {
+  const projectId = project._id;
+  const files = await File.find({ project: projectId }).select('storagePath versions');
+  const storagePaths = new Set<string>();
+
+  for (const file of files) {
+    storagePaths.add(file.storagePath);
+
+    for (const version of file.versions) {
+      storagePaths.add(version.storagePath);
+    }
+  }
+
+  const memberIds = new Set<string>([
+    project.client.toString(),
+    ...project.members.map((member) => member.user.toString()),
+  ]);
+
+  await Promise.all([
+    ActivityLog.deleteMany({ project: projectId }),
+    Comment.deleteMany({ project: projectId }),
+    File.deleteMany({ project: projectId }),
+    Issue.deleteMany({ project: projectId }),
+    Notification.deleteMany({ project: projectId }),
+    Requirement.deleteMany({ project: projectId }),
+    Task.deleteMany({ project: projectId }),
+  ]);
+  await project.deleteOne();
+
+  for (const memberId of memberIds) {
+    revokeProjectAccess(memberId, project.id);
+  }
+
+  const removals = await Promise.allSettled(
+    [...storagePaths].map((storagePath) => storageService.remove(storagePath)),
+  );
+
+  if (env.NODE_ENV !== 'test') {
+    const failedRemovals = removals.filter((result) => result.status === 'rejected');
+
+    if (failedRemovals.length > 0) {
+      console.error(
+        `Project ${project.id} deleted by ${actor.id}, but ${failedRemovals.length} uploaded file(s) could not be removed from storage`,
+      );
+    }
+  }
 }
 
 export async function addProjectMember(

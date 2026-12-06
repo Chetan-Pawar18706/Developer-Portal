@@ -132,6 +132,18 @@
           <ng-container matColumnDef="actions">
             <th mat-header-cell *matHeaderCellDef class="actions-header">Actions</th>
             <td mat-cell *matCellDef="let user" class="actions-cell">
+              @if (user.twoFactorEnabled) {
+                <button
+                  mat-icon-button
+                  type="button"
+                  [disabled]="isSelf(user)"
+                  matTooltip="Reset two-factor authentication"
+                  [attr.aria-label]="'Reset two-factor authentication for ' + user.name"
+                  (click)="resetTwoFactor(user)"
+                >
+                  <mat-icon>lock_reset</mat-icon>
+                </button>
+              }
               <button
                 mat-icon-button
                 type="button"

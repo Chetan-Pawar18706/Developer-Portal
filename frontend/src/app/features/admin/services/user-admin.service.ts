@@ -56,4 +56,10 @@ export class UserAdminService {
       .patch<ApiResponse<{ user: User }>>(`${this.baseUrl}/${userId}/status`, { isActive })
       .pipe(map((response) => response.data.user));
   }
+
+  resetTwoFactor(userId: string): Observable<User> {
+    return this.http
+      .post<ApiResponse<{ user: User }>>(`${this.baseUrl}/${userId}/2fa/reset`, {})
+      .pipe(map((response) => response.data.user));
+  }
 }

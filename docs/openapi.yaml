@@ -1,0 +1,2235 @@
+openapi: 3.0.3
+info:
+  title: DevPortal API
+  version: 1.0.0
+  description: |
+    REST API for the DevPortal client-developer communication and project
+    management platform. All routes are mounted under `/api`.
+
+    Successful responses use `{ "success": true, "data": ..., "message": ... }`.
+    List endpoints return `{ data, total, page, limit }` inside `data`. Errors use
+    the same envelope with `success: false` and a human-readable `message`.
+
+    Authentication uses a 15-minute Bearer access token. A 7-day refresh token is
+    stored in an httpOnly cookie named `refreshToken`; call `/auth/refresh` with
+    credentials enabled to rotate it. Each login/refresh creates or rotates one
+    independent device session (maximum 10 active sessions per user).
+
+    Self-registration does not return tokens. Enter the emailed 6-digit code at
+    `/auth/verify-email`; only then does the API issue an access token and refresh
+    cookie. Unverified accounts receive `403` on login.
+  contact:
+    name: DevPortal project
+servers:
+  - url: /api
+    description: Same-origin deployment (Nginx / Docker Compose)
+tags:
+  - name: Health
+  - name: Auth
+  - name: Users
+  - name: Projects
+  - name: Requirements
+  - name: Tasks
+  - name: Issues
+  - name: Comments
+  - name: Files
+  - name: Notifications
+  - name: Dashboard and search
+  - name: Contact
+security:
+  - bearerAuth: []
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Liveness and database readiness
+      security: []
+      responses:
+        '200':
+          description: API is healthy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiSuccess'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Create a client account and queue an email verification code
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Account created. No tokens are issued yet.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiSuccess'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/RegistrationResult'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '409':
+          description: Email is already registered.
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /auth/verify-email:
+    post:
+      tags: [Auth]
+      summary: Verify a self-registered email address and start a session
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyEmailRequest'
+      responses:
+        '200':
+          description: Email verified; access token returned and refresh cookie set.
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+              description: httpOnly refresh cookie.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiSuccess'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AuthResult'
+        '400':
+          description: Invalid, expired or exhausted verification code.
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /auth/resend-email-verification:
+    post:
+      tags: [Auth]
+      summary: Send a new verification code (generic response for unknown addresses)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailRequest'
+      responses:
+        '200':
+          description: Generic success response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiSuccess'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Sign in with email and password
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Authenticated, or a 2FA challenge when 2FA is enabled.
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiSuccess'
+                  - type: object
+                    properties:
+                      data:
+                        oneOf:
+                          - $ref: '#/components/schemas/AuthResult'
+                          - $ref: '#/components/schemas/TwoFactorChallenge'
+        '401':
+          description: Invalid email or password.
+        '403':
+          description: Email address is not verified, or the account is inactive.
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Rotate the current device refresh token and issue a new access token
+      security:
+        - refreshCookie: []
+      responses:
+        '200':
+          description: Refreshed session.
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiSuccess'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AuthResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Revoke the presented refresh token and clear the cookie
+      security:
+        - refreshCookie: []
+      responses:
+        '200':
+          description: Session revoked. Logout is idempotent.
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+  /auth/forgot-password/send-otp:
+    post:
+      tags: [Auth]
+      summary: Send a password-reset OTP
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailRequest'
+      responses:
+        '200':
+          description: Generic success response.
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /auth/forgot-password/resend-otp:
+    post:
+      tags: [Auth]
+      summary: Resend a password-reset OTP
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailRequest'
+      responses:
+        '200':
+          description: Generic success response.
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /auth/forgot-password/verify-otp:
+    post:
+      tags: [Auth]
+      summary: Exchange a valid password-reset OTP for a short-lived reset token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyEmailRequest'
+      responses:
+        '200':
+          description: Reset token returned.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiSuccess'
+        '400':
+          description: Invalid or expired OTP.
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /auth/forgot-password/reset:
+    post:
+      tags: [Auth]
+      summary: Set a new password with a reset token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetPasswordRequest'
+      responses:
+        '200':
+          description: Password changed and all existing sessions revoked.
+        '400':
+          description: Invalid or expired reset token.
+  /auth/2fa/verify:
+    post:
+      tags: [Auth]
+      summary: Complete a 2FA login challenge with an authenticator or backup code
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyTwoFactorRequest'
+      responses:
+        '200':
+          description: 2FA challenge accepted; session tokens issued.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiSuccess'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AuthResult'
+        '400':
+          description: Invalid challenge or code.
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /auth/2fa/status:
+    get:
+      tags: [Auth]
+      summary: Read the current user's 2FA status and remaining backup codes
+      responses:
+        '200':
+          description: 2FA status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiSuccess'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /auth/2fa/setup:
+    post:
+      tags: [Auth]
+      summary: Start authenticator-app enrollment and return a QR code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordRequest'
+      responses:
+        '200':
+          description: Setup key, otpauth URL and QR data URL.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiSuccess'
+        '409':
+          description: 2FA is already enabled.
+  /auth/2fa/enable:
+    post:
+      tags: [Auth]
+      summary: Confirm enrollment with a TOTP code and receive backup codes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TwoFactorCodeRequest'
+      responses:
+        '200':
+          description: 2FA enabled and one-time backup codes returned.
+        '400':
+          description: Invalid, expired or repeated TOTP code.
+  /auth/2fa/disable:
+    post:
+      tags: [Auth]
+      summary: Disable 2FA after confirming the account password and a current code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordCodeRequest'
+      responses:
+        '200':
+          description: 2FA disabled.
+        '401':
+          description: Incorrect password or code.
+  /auth/2fa/backup-codes/regenerate:
+    post:
+      tags: [Auth]
+      summary: Replace all backup codes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordCodeRequest'
+      responses:
+        '200':
+          description: New one-time backup codes returned.
+        '401':
+          description: Incorrect password or code.
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Return the current user
+      responses:
+        '200':
+          description: Current user.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiSuccess'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /auth/profile:
+    patch:
+      tags: [Auth]
+      summary: Update the current user's profile and preferences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProfileRequest'
+      responses:
+        '200':
+          description: Updated user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiSuccess'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+
+  /users:
+    get:
+      tags: [Users]
+      summary: List, search, filter, sort and paginate users (admin)
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: role
+          in: query
+          schema:
+            $ref: '#/components/schemas/Role'
+        - name: isActive
+          in: query
+          schema:
+            type: boolean
+      responses:
+        '200':
+          $ref: '#/components/responses/PaginatedSuccess'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Users]
+      summary: Create a user with an explicit role (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserRequest'
+      responses:
+        '201':
+          description: Created user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiSuccess'
+        '409':
+          description: Email is already registered.
+  /users/lookup:
+    get:
+      tags: [Users]
+      summary: Look up assignable users (admin or pm)
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: role
+          in: query
+          schema:
+            $ref: '#/components/schemas/Role'
+      responses:
+        '200':
+          $ref: '#/components/responses/PaginatedSuccess'
+  /users/me:
+    patch:
+      tags: [Users]
+      summary: Update the current user's profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProfileRequest'
+      responses:
+        '200':
+          description: Updated profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiSuccess'
+  /users/me/avatar:
+    patch:
+      tags: [Users]
+      summary: Upload a PNG/JPEG avatar
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [avatar]
+              properties:
+                avatar:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Updated avatar.
+        '400':
+          description: Missing or unsupported file.
+  /users/me/password:
+    patch:
+      tags: [Users]
+      summary: Change the current password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+      responses:
+        '200':
+          description: Password changed.
+        '401':
+          description: Current password is incorrect.
+  /users/{id}/profile:
+    get:
+      tags: [Users]
+      summary: Read a member's public profile
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: Public profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiSuccess'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /users/{id}/avatar:
+    get:
+      tags: [Users]
+      summary: Read a stored avatar image (public)
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: Image bytes.
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /users/{id}/role:
+    patch:
+      tags: [Users]
+      summary: Change a user's role (admin)
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role:
+                  $ref: '#/components/schemas/Role'
+      responses:
+        '200':
+          description: Updated user.
+        '400':
+          description: Admin cannot demote the last active admin.
+  /users/{id}/status:
+    patch:
+      tags: [Users]
+      summary: Activate or deactivate a user (admin)
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [isActive]
+              properties:
+                isActive:
+                  type: boolean
+      responses:
+        '200':
+          description: Updated user.
+        '400':
+          description: Admin cannot deactivate their own account.
+  /users/{id}/2fa/reset:
+    post:
+      tags: [Users]
+      summary: Reset a locked-out user's 2FA and revoke their sessions (admin)
+      description: |
+        Clears the active secret, pending setup, backup codes and login challenge,
+        then revokes every refresh-token session. Intended for users who lost their
+        authenticator and backup codes. The user can enroll again after signing in.
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: '2FA reset; the returned user has twoFactorEnabled false.'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiSuccess'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          user:
+                            $ref: '#/components/schemas/User'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /projects:
+    get:
+      tags: [Projects]
+      summary: List accessible projects
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/ProjectStatus'
+        - name: priority
+          in: query
+          schema:
+            $ref: '#/components/schemas/Priority'
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: sortBy
+          in: query
+          schema:
+            type: string
+        - name: sortOrder
+          in: query
+          schema:
+            type: string
+            enum: [asc, desc]
+      responses:
+        '200':
+          $ref: '#/components/responses/PaginatedSuccess'
+    post:
+      tags: [Projects]
+      summary: Create a project (admin, pm or client)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProjectRequest'
+      responses:
+        '201':
+          description: Created project.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+  /projects/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [Projects]
+      summary: Read one project (project members only)
+      responses:
+        '200':
+          description: Project.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectResponse'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Projects]
+      summary: Update project details
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProjectRequest'
+      responses:
+        '200':
+          description: Updated project.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectResponse'
+    delete:
+      tags: [Projects]
+      summary: Permanently delete a project and all related data (admin)
+      description: |
+        Cascades to requirements, tasks, issues, comments, files, notifications and
+        activity logs, revokes project socket access and removes stored uploads.
+        Use `PATCH /projects/{id}/archive` to retain history instead.
+      responses:
+        '200':
+          description: Project deleted.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: object
+                    properties:
+                      deleted:
+                        type: boolean
+                        example: true
+                  message:
+                    type: string
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /projects/{id}/archive:
+    patch:
+      tags: [Projects]
+      summary: Archive a project without deleting its history (admin or pm)
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      responses:
+        '200':
+          description: Archived project.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectResponse'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /projects/{id}/status:
+    patch:
+      tags: [Projects]
+      summary: Move a project through its allowed lifecycle transitions
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  $ref: '#/components/schemas/ProjectStatus'
+      responses:
+        '200':
+          description: Updated project.
+        '400':
+          description: Transition is not allowed for the caller's role.
+  /projects/{id}/sign-off:
+    patch:
+      tags: [Projects]
+      summary: Sign off delivery (client owner only)
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note:
+                  type: string
+                  maxLength: 2000
+                rating:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+                feedback:
+                  type: string
+                  maxLength: 2000
+      responses:
+        '200':
+          description: Signed-off project.
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /projects/{id}/members:
+    post:
+      tags: [Projects]
+      summary: Add a project member (admin or pm)
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId, role]
+              properties:
+                userId:
+                  type: string
+                role:
+                  $ref: '#/components/schemas/Role'
+      responses:
+        '200':
+          description: Updated project.
+        '409':
+          description: User is already a member.
+  /projects/{id}/members/{userId}:
+    delete:
+      tags: [Projects]
+      summary: Remove a project member (admin or pm)
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: Updated project.
+        '400':
+          description: The client owner cannot be removed.
+  /projects/{id}/activity:
+    get:
+      tags: [Projects]
+      summary: Read the project activity feed
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      responses:
+        '200':
+          description: Activity entries.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiSuccess'
+  /projects/{id}/report.pdf:
+    get:
+      tags: [Projects]
+      summary: Download the project PDF report
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      responses:
+        '200':
+          description: PDF bytes.
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+  /projects/{id}/dashboard:
+    get:
+      tags: [Dashboard and search]
+      summary: Read the project dashboard
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      responses:
+        '200':
+          description: Project dashboard data.
+  /projects/{id}/dashboard/pm:
+    get:
+      tags: [Dashboard and search]
+      summary: Read the PM project dashboard (admin or pm)
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      responses:
+        '200':
+          description: PM workload and health data.
+  /projects/{id}/requirements:
+    get:
+      tags: [Requirements]
+      summary: List project requirements
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          $ref: '#/components/responses/PaginatedSuccess'
+    post:
+      tags: [Requirements]
+      summary: Create a requirement
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRequirementRequest'
+      responses:
+        '201':
+          description: Created requirement.
+  /projects/{id}/tasks:
+    get:
+      tags: [Tasks]
+      summary: List project tasks
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          $ref: '#/components/responses/PaginatedSuccess'
+    post:
+      tags: [Tasks]
+      summary: Create a task (admin or pm)
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTaskRequest'
+      responses:
+        '201':
+          description: Created task.
+  /projects/{id}/issues:
+    get:
+      tags: [Issues]
+      summary: List project issues
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          $ref: '#/components/responses/PaginatedSuccess'
+    post:
+      tags: [Issues]
+      summary: Raise an issue
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateIssueRequest'
+      responses:
+        '201':
+          description: Created issue.
+  /projects/{id}/files:
+    get:
+      tags: [Files]
+      summary: List project files (internal items are hidden from clients)
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          $ref: '#/components/responses/PaginatedSuccess'
+    post:
+      tags: [Files]
+      summary: Upload files to a project
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [files]
+              properties:
+                files:
+                  type: array
+                  maxItems: 20
+                  items:
+                    type: string
+                    format: binary
+                folder:
+                  type: string
+                description:
+                  type: string
+                isInternal:
+                  type: boolean
+      responses:
+        '201':
+          description: Uploaded file records.
+        '400':
+          description: Unsupported file, too many files or file too large.
+
+  /requirements:
+    get:
+      tags: [Requirements]
+      summary: List requirements across accessible projects
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: status
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/PaginatedSuccess'
+  /requirements/{id}:
+    parameters:
+      - $ref: '#/components/parameters/RequirementId'
+    get:
+      tags: [Requirements]
+      summary: Read one requirement
+      responses:
+        '200':
+          description: Requirement.
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Requirements]
+      summary: Update requirement details
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Updated requirement.
+  /requirements/{id}/status:
+    patch:
+      tags: [Requirements]
+      summary: Review a requirement (approve, reject, request clarification)
+      parameters:
+        - $ref: '#/components/parameters/RequirementId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [submitted, in_review, clarification, approved, rejected]
+                note:
+                  type: string
+      responses:
+        '200':
+          description: Updated requirement.
+        '400':
+          description: Status transition is not allowed.
+  /requirements/{id}/change-request:
+    post:
+      tags: [Requirements]
+      summary: Create a linked change request for an approved requirement
+      parameters:
+        - $ref: '#/components/parameters/RequirementId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRequirementRequest'
+      responses:
+        '201':
+          description: Created change request.
+  /requirements/{id}/progress:
+    get:
+      tags: [Requirements]
+      summary: Read requirement-to-task progress
+      parameters:
+        - $ref: '#/components/parameters/RequirementId'
+      responses:
+        '200':
+          description: Progress summary.
+
+  /tasks:
+    get:
+      tags: [Tasks]
+      summary: List tasks across accessible projects
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: assignee
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/PaginatedSuccess'
+  /tasks/{id}:
+    parameters:
+      - $ref: '#/components/parameters/TaskId'
+    get:
+      tags: [Tasks]
+      summary: Read one task
+      responses:
+        '200':
+          description: Task.
+    patch:
+      tags: [Tasks]
+      summary: Update a task (developers only for assigned tasks)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTaskRequest'
+      responses:
+        '200':
+          description: Updated task.
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    delete:
+      tags: [Tasks]
+      summary: Delete a task (admin or pm)
+      responses:
+        '200':
+          description: Task deleted.
+  /tasks/{id}/move:
+    patch:
+      tags: [Tasks]
+      summary: Reorder a task on the board
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status, order]
+              properties:
+                status:
+                  type: string
+                order:
+                  type: integer
+                  minimum: 0
+      responses:
+        '200':
+          description: Updated task.
+  /tasks/{id}/time-logs:
+    post:
+      tags: [Tasks]
+      summary: Log time on an assigned task
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [minutes, date]
+              properties:
+                minutes:
+                  type: integer
+                  minimum: 1
+                date:
+                  type: string
+                  format: date
+                note:
+                  type: string
+      responses:
+        '201':
+          description: Updated task with time log.
+  /tasks/{id}/subtasks:
+    patch:
+      tags: [Tasks]
+      summary: Replace or update the task checklist
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [subtasks]
+              properties:
+                subtasks:
+                  type: array
+                  items:
+                    type: object
+                    required: [title, done]
+                    properties:
+                      title:
+                        type: string
+                      done:
+                        type: boolean
+      responses:
+        '200':
+          description: Updated task.
+  /tasks/{id}/client-review:
+    post:
+      tags: [Tasks]
+      summary: Approve or request changes on a delivered task (client)
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision:
+                  type: string
+                  enum: [approved, changes_requested]
+                feedback:
+                  type: string
+      responses:
+        '200':
+          description: Updated task.
+
+  /issues:
+    get:
+      tags: [Issues]
+      summary: List issues across accessible projects
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: severity
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/PaginatedSuccess'
+  /issues/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IssueId'
+    get:
+      tags: [Issues]
+      summary: Read one issue
+      responses:
+        '200':
+          description: Issue.
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Issues]
+      summary: Update issue details
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Updated issue.
+  /issues/{id}/status:
+    patch:
+      tags: [Issues]
+      summary: Move an issue through its workflow
+      parameters:
+        - $ref: '#/components/parameters/IssueId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                note:
+                  type: string
+      responses:
+        '200':
+          description: Updated issue.
+  /issues/{id}/convert-to-task:
+    post:
+      tags: [Issues]
+      summary: Convert an issue into a task (admin or pm)
+      parameters:
+        - $ref: '#/components/parameters/IssueId'
+      responses:
+        '201':
+          description: Linked task created.
+
+  /comments:
+    get:
+      tags: [Comments]
+      summary: List comments for an entity
+      parameters:
+        - name: entityType
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: entityId
+          in: query
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          $ref: '#/components/responses/PaginatedSuccess'
+    post:
+      tags: [Comments]
+      summary: Add a comment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCommentRequest'
+      responses:
+        '201':
+          description: Created comment.
+  /comments/global:
+    get:
+      tags: [Comments]
+      summary: List recent public comments across projects
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          $ref: '#/components/responses/PaginatedSuccess'
+  /comments/{id}:
+    parameters:
+      - $ref: '#/components/parameters/CommentId'
+    patch:
+      tags: [Comments]
+      summary: Edit a comment (author or admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body:
+                  type: string
+      responses:
+        '200':
+          description: Updated comment.
+    delete:
+      tags: [Comments]
+      summary: Delete a comment (author, admin or pm)
+      responses:
+        '200':
+          description: Comment deleted.
+  /comments/{id}/reactions:
+    post:
+      tags: [Comments]
+      summary: Toggle a reaction on a comment
+      parameters:
+        - $ref: '#/components/parameters/CommentId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [emoji]
+              properties:
+                emoji:
+                  type: string
+                  enum: ['👍', '❤️', '🎉', '😄', '👀']
+      responses:
+        '200':
+          description: Updated comment.
+
+  /files:
+    get:
+      tags: [Files]
+      summary: List files across accessible projects
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: projectId
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/PaginatedSuccess'
+  /files/{id}/download:
+    get:
+      tags: [Files]
+      summary: Download a file
+      parameters:
+        - $ref: '#/components/parameters/FileId'
+      responses:
+        '200':
+          description: File bytes.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /files/{id}/preview:
+    get:
+      tags: [Files]
+      summary: Preview an image or PDF inline
+      parameters:
+        - $ref: '#/components/parameters/FileId'
+      responses:
+        '200':
+          description: Inline file bytes.
+  /files/{id}/new-version:
+    post:
+      tags: [Files]
+      summary: Upload a new version of an existing file
+      parameters:
+        - $ref: '#/components/parameters/FileId'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Updated file record.
+  /files/{id}:
+    delete:
+      tags: [Files]
+      summary: Delete a file and its stored versions
+      parameters:
+        - $ref: '#/components/parameters/FileId'
+      responses:
+        '200':
+          description: File deleted.
+
+  /notifications:
+    get:
+      tags: [Notifications]
+      summary: List the current user's notifications
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          $ref: '#/components/responses/PaginatedSuccess'
+  /notifications/unread-count:
+    get:
+      tags: [Notifications]
+      summary: Count unread notifications
+      responses:
+        '200':
+          description: Unread count.
+  /notifications/read-all:
+    patch:
+      tags: [Notifications]
+      summary: Mark every notification as read
+      responses:
+        '200':
+          description: Updated count.
+  /notifications/{id}/read:
+    patch:
+      tags: [Notifications]
+      summary: Mark one notification as read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Updated notification.
+
+  /dashboard/me:
+    get:
+      tags: [Dashboard and search]
+      summary: Read the current user's dashboard
+      responses:
+        '200':
+          description: Role-aware dashboard summary.
+  /dashboard/admin:
+    get:
+      tags: [Dashboard and search]
+      summary: Read the admin dashboard (admin only)
+      responses:
+        '200':
+          description: Admin metrics.
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /reports:
+    get:
+      tags: [Dashboard and search]
+      summary: List report data across accessible projects
+      responses:
+        '200':
+          description: Report rows.
+  /search:
+    get:
+      tags: [Dashboard and search]
+      summary: Search accessible projects, tasks, requirements and issues
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Grouped search results.
+
+  /contact:
+    post:
+      tags: [Contact]
+      summary: Submit the public Contact Us form (5 requests / 15 min / IP)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContactRequest'
+      responses:
+        '201':
+          description: Enquiry accepted.
+        '400':
+          description: Validation failed or honeypot field was filled.
+        '429':
+          $ref: '#/components/responses/RateLimited'
+    get:
+      tags: [Contact]
+      summary: List contact enquiries (admin)
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: status
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/PaginatedSuccess'
+  /contact/{id}/status:
+    patch:
+      tags: [Contact]
+      summary: Update an enquiry's status (admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [new, in_review, resolved, spam]
+      responses:
+        '200':
+          description: Updated enquiry.
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: refreshToken
+  parameters:
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    ProjectId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    UserId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    RequirementId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    TaskId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    IssueId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    CommentId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    FileId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+  schemas:
+    ApiSuccess:
+      type: object
+      required: [success]
+      properties:
+        success:
+          type: boolean
+          example: true
+        data: {}
+        message:
+          type: string
+    ApiError:
+      type: object
+      required: [success, message]
+      properties:
+        success:
+          type: boolean
+          example: false
+        message:
+          type: string
+        errors:
+          type: object
+          additionalProperties: true
+    Paginated:
+      type: object
+      properties:
+        data:
+          type: array
+          items: {}
+        total:
+          type: integer
+        page:
+          type: integer
+        limit:
+          type: integer
+    Role:
+      type: string
+      enum: [admin, pm, developer, client]
+    ProjectStatus:
+      type: string
+      enum: [draft, submitted, in_review, active, on_hold, completed, archived]
+    Priority:
+      type: string
+      enum: [low, medium, high, critical]
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        role:
+          $ref: '#/components/schemas/Role'
+        avatar:
+          type: string
+          nullable: true
+        jobTitle:
+          type: string
+          nullable: true
+        company:
+          type: string
+          nullable: true
+        location:
+          type: string
+          nullable: true
+        bio:
+          type: string
+          nullable: true
+        skills:
+          type: array
+          items:
+            type: string
+        website:
+          type: string
+          nullable: true
+        github:
+          type: string
+          nullable: true
+        linkedin:
+          type: string
+          nullable: true
+        isActive:
+          type: boolean
+        emailVerified:
+          type: boolean
+        notificationPrefs:
+          type: object
+        theme:
+          type: string
+          enum: [light, dark]
+        twoFactorEnabled:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    AuthResult:
+      type: object
+      required: [user, accessToken]
+      properties:
+        user:
+          $ref: '#/components/schemas/User'
+        accessToken:
+          type: string
+    RegistrationResult:
+      type: object
+      required: [email, verificationRequired, expiresInSeconds]
+      properties:
+        email:
+          type: string
+          format: email
+        verificationRequired:
+          type: boolean
+          example: true
+        expiresInSeconds:
+          type: integer
+          example: 600
+    TwoFactorChallenge:
+      type: object
+      required: [twoFactorRequired, challengeToken]
+      properties:
+        twoFactorRequired:
+          type: boolean
+          example: true
+        challengeToken:
+          type: string
+    RegisterRequest:
+      type: object
+      required: [name, email, password]
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 80
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+    EmailRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+    VerifyEmailRequest:
+      type: object
+      required: [email, otp]
+      properties:
+        email:
+          type: string
+          format: email
+        otp:
+          type: string
+          pattern: '^\d{6}$'
+    ResetPasswordRequest:
+      type: object
+      required: [resetToken, password]
+      properties:
+        resetToken:
+          type: string
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+    PasswordRequest:
+      type: object
+      required: [password]
+      properties:
+        password:
+          type: string
+    TwoFactorCodeRequest:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          pattern: '^\d{6}$'
+    PasswordCodeRequest:
+      type: object
+      required: [password, code]
+      properties:
+        password:
+          type: string
+        code:
+          type: string
+    VerifyTwoFactorRequest:
+      type: object
+      required: [challengeToken, code, method]
+      properties:
+        challengeToken:
+          type: string
+        code:
+          type: string
+        method:
+          type: string
+          enum: [totp, backup]
+    UpdateProfileRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        jobTitle:
+          type: string
+          nullable: true
+        company:
+          type: string
+          nullable: true
+        location:
+          type: string
+          nullable: true
+        bio:
+          type: string
+          nullable: true
+        skills:
+          type: array
+          items:
+            type: string
+        website:
+          type: string
+          nullable: true
+        github:
+          type: string
+          nullable: true
+        linkedin:
+          type: string
+          nullable: true
+        theme:
+          type: string
+          enum: [light, dark]
+        notificationPrefs:
+          type: object
+    ChangePasswordRequest:
+      type: object
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword:
+          type: string
+        newPassword:
+          type: string
+          minLength: 8
+          maxLength: 128
+    CreateUserRequest:
+      type: object
+      required: [name, email, password, role]
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+        role:
+          $ref: '#/components/schemas/Role'
+    Project:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        client:
+          $ref: '#/components/schemas/User'
+        status:
+          $ref: '#/components/schemas/ProjectStatus'
+        priority:
+          $ref: '#/components/schemas/Priority'
+        members:
+          type: array
+          items:
+            type: object
+        startDate:
+          type: string
+          format: date
+          nullable: true
+        dueDate:
+          type: string
+          format: date
+          nullable: true
+        tags:
+          type: array
+          items:
+            type: string
+        budget:
+          type: number
+        health:
+          type: string
+          enum: [on_track, at_risk, off_track]
+        signOff:
+          type: object
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ProjectResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: object
+          properties:
+            project:
+              $ref: '#/components/schemas/Project'
+        message:
+          type: string
+    CreateProjectRequest:
+      type: object
+      required: [title, description, client]
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 120
+        description:
+          type: string
+          minLength: 10
+          maxLength: 5000
+        client:
+          type: string
+        priority:
+          $ref: '#/components/schemas/Priority'
+        startDate:
+          type: string
+          format: date
+        dueDate:
+          type: string
+          format: date
+        tags:
+          type: array
+          items:
+            type: string
+        budget:
+          type: number
+          minimum: 0
+        members:
+          type: array
+          items:
+            type: object
+    UpdateProjectRequest:
+      type: object
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        priority:
+          $ref: '#/components/schemas/Priority'
+        startDate:
+          type: string
+          format: date
+          nullable: true
+        dueDate:
+          type: string
+          format: date
+          nullable: true
+        tags:
+          type: array
+          items:
+            type: string
+        budget:
+          type: number
+        health:
+          type: string
+          enum: [on_track, at_risk, off_track]
+    CreateRequirementRequest:
+      type: object
+      required: [title, description]
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        priority:
+          $ref: '#/components/schemas/Priority'
+        acceptanceCriteria:
+          type: array
+          items:
+            type: string
+    CreateTaskRequest:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        assignee:
+          type: string
+          nullable: true
+        priority:
+          $ref: '#/components/schemas/Priority'
+        dueDate:
+          type: string
+          format: date
+          nullable: true
+        labels:
+          type: array
+          items:
+            type: string
+        requirementId:
+          type: string
+          nullable: true
+        estimatedHours:
+          type: number
+    UpdateTaskRequest:
+      type: object
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        assignee:
+          type: string
+          nullable: true
+        status:
+          type: string
+        priority:
+          $ref: '#/components/schemas/Priority'
+        dueDate:
+          type: string
+          format: date
+          nullable: true
+        labels:
+          type: array
+          items:
+            type: string
+    CreateIssueRequest:
+      type: object
+      required: [title, description, severity]
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        severity:
+          type: string
+          enum: [low, medium, high, critical]
+        category:
+          type: string
+    CreateCommentRequest:
+      type: object
+      required: [projectId, entityType, entityId, body]
+      properties:
+        projectId:
+          type: string
+        entityType:
+          type: string
+        entityId:
+          type: string
+        body:
+          type: string
+        isInternal:
+          type: boolean
+        parentId:
+          type: string
+          nullable: true
+    ContactRequest:
+      type: object
+      required: [name, email, subject, message]
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        subject:
+          type: string
+        message:
+          type: string
+        website:
+          type: string
+          description: Honeypot; must stay empty.
+  responses:
+    Unauthorized:
+      description: Missing, invalid or expired access token.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    Forbidden:
+      description: The authenticated user does not have permission.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    NotFound:
+      description: Resource not found or not visible to the caller.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    ValidationError:
+      description: Request validation failed.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    RateLimited:
+      description: Too many requests.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    ServiceUnavailable:
+      description: Dependency (usually MongoDB) is not ready.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    PaginatedSuccess:
+      description: Paginated list.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ApiSuccess'
+              - type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Paginated'
+    ProjectSuccess:
+      description: A project payload.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ApiSuccess'
+              - type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      project:
+                        $ref: '#/components/schemas/Project'

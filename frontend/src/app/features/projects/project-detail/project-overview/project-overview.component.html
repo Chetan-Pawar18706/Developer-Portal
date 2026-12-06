@@ -225,6 +225,30 @@
         </mat-card-content>
       </mat-card>
 
+      @if (canManageMembers() || isAdmin()) {
+        <mat-card appearance="outlined" class="section-card">
+          <mat-card-header>
+            <mat-card-title>Project administration</mat-card-title>
+          </mat-card-header>
+          <mat-card-content>
+            <div class="action-list">
+              @if (canManageMembers() && project.status !== 'archived') {
+                <button mat-stroked-button type="button" (click)="archiveProject(project)">
+                  <mat-icon>archive</mat-icon>
+                  Archive project
+                </button>
+              }
+              @if (isAdmin()) {
+                <button mat-stroked-button type="button" color="warn" (click)="deleteProject(project)">
+                  <mat-icon>delete_forever</mat-icon>
+                  Delete permanently
+                </button>
+              }
+            </div>
+          </mat-card-content>
+        </mat-card>
+      }
+
       <mat-card appearance="outlined" class="section-card">
         <mat-card-header>
           <mat-card-title>Client</mat-card-title>

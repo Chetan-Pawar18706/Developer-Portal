@@ -151,7 +151,7 @@ export class RealtimeService {
     this.disconnect();
     this.connectedToken = token;
 
-    const socket = io(environment.socketUrl, {
+    const socket = io(environment.socketUrl || undefined, {
       path: '/socket.io',
       auth: { token },
       transports: ['websocket', 'polling'],

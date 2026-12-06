@@ -23,6 +23,7 @@ const testUser: User = {
   github: null,
   linkedin: null,
   isActive: true,
+  emailVerified: true,
   theme: 'light',
   twoFactorEnabled: false,
   notificationPrefs: {

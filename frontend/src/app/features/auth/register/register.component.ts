@@ -1,9 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import {
-  ChangeDetectionStrategy,
   Component,
   ElementRef,
-  computed,
   inject,
   signal,
 } from '@angular/core';
@@ -36,7 +34,6 @@ const passwordsMatch: ValidatorFn = (control: AbstractControl): ValidationErrors
 
 @Component({
   selector: 'app-register',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     ReactiveFormsModule,
     MatButtonModule,
@@ -77,7 +74,7 @@ export class RegisterComponent {
   readonly serverError = signal<string | null>(null);
   readonly shake = signal(false);
 
-  readonly passwordError = computed(() => {
+  readonly passwordError = (): string => {
     const control = this.form.controls.password;
     if (!control.touched) {
       return '';
@@ -87,9 +84,9 @@ export class RegisterComponent {
     }
 
     return control.hasError('minlength') ? 'Password must be at least 8 characters.' : '';
-  });
+  };
 
-  readonly confirmError = computed(() => {
+  readonly confirmError = (): string => {
     const control = this.form.controls.confirmPassword;
     if (!control.touched) {
       return '';
@@ -99,13 +96,13 @@ export class RegisterComponent {
     }
 
     return this.form.hasError('passwordsMismatch') ? 'Passwords do not match.' : '';
-  });
+  };
 
-  readonly confirmMatch = computed(() => {
+  readonly confirmMatch = (): boolean => {
     const value = this.form.controls.confirmPassword.value;
 
     return value.length > 0 && !this.form.hasError('passwordsMismatch');
-  });
+  };
 
   submit(): void {
     if (this.form.invalid) {
@@ -121,9 +118,11 @@ export class RegisterComponent {
     const { name, email, password } = this.form.getRawValue();
 
     this.auth.register({ name, email, password }).subscribe({
-      next: () => {
+      next: (result) => {
         this.submitting.set(false);
-        this.router.navigate(['/dashboard']);
+        void this.router.navigate(['/auth/verify-email'], {
+          queryParams: { email: result.email },
+        });
       },
       error: (error: HttpErrorResponse) => {
         this.submitting.set(false);

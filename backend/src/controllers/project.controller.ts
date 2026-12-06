@@ -70,6 +70,12 @@ export async function archiveProject(req: Request, res: Response): Promise<void>
   sendSuccess(res, { project }, 'Project archived');
 }
 
+export async function deleteProject(req: Request, res: Response): Promise<void> {
+  await projectService.deleteProject(requireProject(req), requireActor(req));
+
+  sendSuccess(res, { deleted: true }, 'Project deleted');
+}
+
 export async function addMember(req: Request, res: Response): Promise<void> {
   const project = await projectService.addProjectMember(
     requireProject(req),

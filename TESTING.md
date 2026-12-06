@@ -85,12 +85,19 @@ covers it.
 | TC-52 | Two-factor login | Use a backup code once, then reuse it for a new challenge. | First verification succeeds; the consumed code is rejected the second time. | Backend `twoFactor.test.ts` |
 | TC-53 | Two-factor login | Submit the wrong code five times for one challenge. | First four return `400`; the fifth returns `429` and invalidates the challenge. | Backend `twoFactor.test.ts` |
 | TC-54 | Two-factor settings | Try to disable 2FA with a wrong password, then the correct password and code. | Wrong password is `401`; the correct request disables 2FA and the next login skips the challenge. | Backend `twoFactor.test.ts` |
+| TC-55 | Email verification | Register a new account, read the queued test email code, then call `/api/auth/verify-email`. | Registration returns no tokens; the user is stored with `emailVerified: false`; verification returns an access token, sets the refresh cookie and flips `emailVerified` to `true`. | Backend `auth.test.ts` |
+| TC-56 | Email verification | Log in before verifying the email, then request another verification code. | Login returns `403` asking the user to verify; resend returns a generic `200` and replaces the code. | Backend `auth.test.ts` |
+| TC-57 | Sessions | Log in from two clients, refresh both cookies, then log out one device. | Both refreshes succeed initially with independently rotated cookies; logging out one device leaves the other refresh cookie valid. | Backend `auth.test.ts` |
+| TC-58 | 2FA recovery | Admin resets 2FA for a user with a secret, backup codes and active sessions. | `twoFactorEnabled` becomes `false`, all 2FA secrets/challenges/backup codes are cleared, and `refreshTokenHashes` is empty. | Backend `user.test.ts` |
+| TC-59 | Projects | Archive an active project as PM. | `PATCH /api/projects/:id/archive` succeeds, status becomes `archived`, and requirements/tasks/files remain. | Manual (project administration card) |
+| TC-60 | Projects | As admin, permanently delete a project with requirements, tasks, files and comments. | `DELETE /api/projects/:id` returns `deleted: true`; related collections and stored file versions are removed; the project list no longer contains it. | Manual (admin project administration card) |
+| TC-61 | Email queue | Make SMTP unavailable, register a user, then restore SMTP and wait for the worker. | Registration still succeeds; an `emailjobs` document is `pending` with the SMTP error in `lastError`; the worker marks it `sent` after recovery. | Manual (inspect `emailjobs`; worker starts with the server) |
 
 ## Automated suite inventory
 
 | Layer | Files | Focus |
 | --- | --- | --- |
-| Backend routes | `auth.test.ts`, `twoFactor.test.ts`, `user.test.ts`, `security.test.ts`, `health.test.ts`, `comment.routes.test.ts`, `file.routes.test.ts`, `issue.routes.test.ts`, `notification.routes.test.ts`, `contact.routes.test.ts` | HTTP status codes, cookies, validation, role/project gates, internal visibility, 2FA challenge/setup/backup-code flows, public contact limits and admin triage. |
+| Backend routes | `auth.test.ts`, `twoFactor.test.ts`, `user.test.ts`, `security.test.ts`, `health.test.ts`, `comment.routes.test.ts`, `file.routes.test.ts`, `issue.routes.test.ts`, `notification.routes.test.ts`, `contact.routes.test.ts` | HTTP status codes, cookies, validation, role/project gates, internal visibility, email verification, multi-device refresh sessions, 2FA challenge/setup/backup-code flows and admin 2FA reset, public contact limits and admin triage. |
 | Backend services | `project.service.test.ts`, `requirement.service.test.ts`, `task.service.test.ts`, `sign-off.service.test.ts`, `search.service.test.ts`, `dashboard.service.test.ts`, `storage.service.test.ts` | Business rules, aggregation, path-traversal rejection. |
 | Backend realtime | `socket.server.test.ts` | Room isolation, membership revalidation, live updates. |
 | Frontend | `app.spec.ts`, `landing.component.spec.ts`, `role.guard.spec.ts`, `auth.service.spec.ts`, `auth.interceptor.spec.ts`, `task.store.spec.ts`, `profile.service.spec.ts`, `user-avatar.component.spec.ts`, `contact.component.spec.ts`, `public.routes.spec.ts` | Guards, token flow, store optimistic updates, profile API, avatar URL resolution, public contact validation/submission states and unauthenticated public routing. |
@@ -135,6 +142,26 @@ To check optional two-factor authentication:
 5. Sign out, sign in again, choose **Use a backup code**, and confirm one code works once.
 6. Return to **Manage security**, disable 2FA with your password and a current code, then
    confirm the next login no longer asks for a second step.
+
+To check email verification and multi-device sessions:
+
+1. Sign out and register a new client account from `/auth/register`.
+2. Confirm the UI opens `/auth/verify-email`, no session is created, and the SMTP
+   provider or Ethereal preview shows a 6-digit code.
+3. Enter the code and confirm the SPA opens the dashboard; try the same code again and
+   confirm it is rejected. Request a resend and confirm the previous code is replaced.
+4. Sign in from a second browser or private window. Refresh both tabs and confirm both
+   remain signed in; sign out one and confirm the other still refreshes.
+
+To check admin 2FA recovery and project lifecycle actions:
+
+1. Enable 2FA on a test user, then sign in as admin and open `/admin/users`.
+2. Click the reset-2FA (lock) action for that user and confirm the user is signed out and
+   can enroll again after signing in.
+3. As PM, open a project's **Project administration** card and archive it; confirm it stays
+   available in archived views.
+4. As admin, create a disposable project with a task and uploaded file, choose **Delete
+   permanently**, and confirm the project, related data and downloads are gone.
 
 To check the public pages and contact flow:
 

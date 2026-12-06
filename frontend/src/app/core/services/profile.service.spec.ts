@@ -26,6 +26,7 @@ const currentUser: User = {
   ...profile,
   email: 'raghav@example.com',
   isActive: true,
+  emailVerified: true,
   notificationPrefs: {
     emailOnAssignment: true,
     emailOnMention: true,

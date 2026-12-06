@@ -31,9 +31,11 @@ export interface UserAttributes {
   github: string | null;
   linkedin: string | null;
   isActive: boolean;
+  emailVerified: boolean;
   notificationPrefs: NotificationPreferences;
   theme: UserTheme;
   refreshTokenHash: string | null;
+  refreshTokenHashes: string[];
   twoFactorEnabled: boolean;
   twoFactorSecret: string | null;
   twoFactorPendingSecret: string | null;
@@ -158,6 +160,10 @@ const userSchema = new Schema<UserAttributes, UserModel, UserMethods>(
       type: Boolean,
       default: true,
     },
+    emailVerified: {
+      type: Boolean,
+      default: true,
+    },
     notificationPrefs: {
       type: notificationPreferencesSchema,
       default: () => ({
@@ -176,6 +182,11 @@ const userSchema = new Schema<UserAttributes, UserModel, UserMethods>(
     refreshTokenHash: {
       type: String,
       default: null,
+      select: false,
+    },
+    refreshTokenHashes: {
+      type: [String],
+      default: [],
       select: false,
     },
     twoFactorEnabled: {

@@ -9,11 +9,13 @@ import type {
   LoginRequest,
   LoginResponse,
   RegisterRequest,
+  RegistrationResponse,
   Role,
   TwoFactorSetupResponse,
   TwoFactorStatus,
   UpdateProfileRequest,
   User,
+  VerifyEmailRequest,
   VerifyOtpResponse,
   VerifyTwoFactorRequest,
 } from '../models/user.model';
@@ -98,11 +100,25 @@ export class AuthService {
       .pipe(map((response) => response.data));
   }
 
-  register(input: RegisterRequest): Observable<AuthResponse> {
-    return this.http.post<ApiResponse<AuthResponse>>(`${this.baseUrl}/register`, input).pipe(
-      tap((response) => this.setSession(response.data)),
-      map((response) => response.data),
-    );
+  register(input: RegisterRequest): Observable<RegistrationResponse> {
+    return this.http
+      .post<ApiResponse<RegistrationResponse>>(`${this.baseUrl}/register`, input)
+      .pipe(map((response) => response.data));
+  }
+
+  verifyEmail(input: VerifyEmailRequest): Observable<AuthResponse> {
+    return this.http
+      .post<ApiResponse<AuthResponse>>(`${this.baseUrl}/verify-email`, input)
+      .pipe(
+        tap((response) => this.setSession(response.data)),
+        map((response) => response.data),
+      );
+  }
+
+  resendEmailVerification(email: string): Observable<void> {
+    return this.http
+      .post<ApiResponse<null>>(`${this.baseUrl}/resend-email-verification`, { email })
+      .pipe(map(() => undefined));
   }
 
   refresh(): Observable<AuthResponse> {

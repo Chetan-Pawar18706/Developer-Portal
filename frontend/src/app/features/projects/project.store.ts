@@ -192,6 +192,16 @@ export class ProjectStore {
     );
   }
 
+  delete(projectId: string): Observable<void> {
+    return this.projectService.delete(projectId).pipe(
+      tap(() => {
+        this.entities.update((entities) => entities.filter((entity) => entity.id !== projectId));
+        this.selected.update((selected) => (selected?.id === projectId ? null : selected));
+        this.activity.set([]);
+      }),
+    );
+  }
+
   private applyProject(project: Project): void {
     this.selected.update((selected) => (selected?.id === project.id ? project : selected));
 

@@ -39,6 +39,12 @@ admin, pm, developer, client
 - Lists: { data, total, page, limit } with pagination, sorting, filtering.
 - Central error handler, zod validation middleware, auth + role + project-membership
   middleware. Layering: routes -> controllers -> services -> models.
+- Machine-readable contract: `docs/openapi.yaml` (OpenAPI 3.0). Deployment, backups,
+  email-queue recovery, secret rotation and incident runbooks: `docs/operations.md`.
+- Self-registration requires email verification before login. Refresh cookies are
+  multi-device (up to 10 independent sessions). Outbound mail is queued in MongoDB and
+  retried. `DELETE /api/projects/:id` is an admin-only cascade delete; archive remains
+  available at `PATCH /api/projects/:id/archive`.
 
 ## Coding rules
 - TypeScript strict on both sides. No `any` unless justified in a comment.

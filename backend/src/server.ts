@@ -3,6 +3,7 @@ import { connectDatabase, disconnectDatabase } from './config/db';
 import { env } from './config/env';
 import { startNotificationJobs } from './jobs/notification.job';
 import { startProjectHealthJobs } from './jobs/projectHealth.job';
+import { startEmailWorker } from './services/emailQueue.service';
 import { closeSocketServer, initSocketServer } from './sockets/socket.server';
 
 async function startServer(): Promise<void> {
@@ -10,6 +11,7 @@ async function startServer(): Promise<void> {
     await connectDatabase();
     startNotificationJobs();
     startProjectHealthJobs();
+    const stopEmailWorker = startEmailWorker();
 
     const server = app.listen(env.PORT);
     await new Promise<void>((resolve, reject) => {
@@ -21,6 +23,7 @@ async function startServer(): Promise<void> {
 
     const shutdown = (signal: string): void => {
       console.log(`${signal} received, shutting down`);
+      stopEmailWorker();
       void closeSocketServer().finally(() => {
         server.close(() => {
           void disconnectDatabase().finally(() => process.exit(0));

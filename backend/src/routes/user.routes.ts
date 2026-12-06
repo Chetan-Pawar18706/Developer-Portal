@@ -3,7 +3,7 @@ import { avatarUpload } from '../config/multer';
 import * as userController from '../controllers/user.controller';
 import { allow } from '../middleware/allow';
 import { authenticate } from '../middleware/auth';
-import { uploadRateLimiter } from '../middleware/rateLimit';
+import { twoFactorManageRateLimiter, uploadRateLimiter } from '../middleware/rateLimit';
 import { validate } from '../middleware/validate';
 import { asyncHandler } from '../utils/asyncHandler';
 import {
@@ -85,4 +85,12 @@ userRouter.patch(
   allow('admin'),
   validate({ params: userIdParamSchema, body: updateStatusSchema }),
   asyncHandler(userController.updateUserStatus),
+);
+
+userRouter.post(
+  '/:id/2fa/reset',
+  allow('admin'),
+  twoFactorManageRateLimiter,
+  validate({ params: userIdParamSchema }),
+  asyncHandler(userController.resetUserTwoFactor),
 );

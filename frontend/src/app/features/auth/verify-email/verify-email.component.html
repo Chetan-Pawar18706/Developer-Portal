@@ -1,0 +1,72 @@
+<app-auth-layout
+  headline="One last step."
+  subtext="Verify your email address to activate your DevPortal account."
+>
+  <form
+    class="auth-form"
+    [class.shake]="shake()"
+    [formGroup]="form"
+    (ngSubmit)="submit()"
+    novalidate
+  >
+    <div class="auth-heading">
+      <h2>Verify your email</h2>
+      <p>
+        We sent a verification code to <strong>{{ email() }}</strong
+        >. It expires in 10 minutes.
+      </p>
+    </div>
+
+    @if (serverError()) {
+      <div class="auth-alert error" role="alert">
+        <mat-icon>error_outline</mat-icon>
+        <span>{{ serverError() }}</span>
+      </div>
+    }
+
+    <div class="otp-row" role="group" aria-label="6-digit verification code">
+      @for (control of digits.controls; track $index) {
+        <input
+          #otpInput
+          class="otp-box"
+          type="text"
+          inputmode="numeric"
+          autocomplete="one-time-code"
+          maxlength="1"
+          pattern="[0-9]*"
+          [formControl]="control"
+          [attr.aria-label]="'Verification code digit ' + ($index + 1)"
+          (input)="onInput($index, $event)"
+          (keydown)="onKeydown($index, $event)"
+          (paste)="onPaste($index, $event)"
+        />
+      }
+    </div>
+
+    <button mat-flat-button type="submit" class="auth-submit" [disabled]="submitting()">
+      @if (submitting()) {
+        <mat-spinner diameter="18" />
+      } @else {
+        Verify email
+      }
+    </button>
+
+    <div class="resend-row">
+      <span class="resend-label">Didn't get the code?</span>
+      <button mat-button type="button" [disabled]="!canResend()" (click)="resend()">
+        @if (resending()) {
+          <mat-spinner diameter="16" />
+        } @else if (resendIn() > 0) {
+          Resend in {{ resendIn() }}s
+        } @else {
+          Resend code
+        }
+      </button>
+    </div>
+  </form>
+
+  <div class="auth-footer-link">
+    <span>Wrong email?</span>
+    <a routerLink="/auth/register">Start over</a>
+  </div>
+</app-auth-layout>

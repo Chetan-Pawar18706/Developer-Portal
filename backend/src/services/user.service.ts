@@ -150,6 +150,7 @@ export async function updateUserRole(
   const user = await findUserOrThrow(targetId);
   user.role = role;
   user.refreshTokenHash = null;
+  user.refreshTokenHashes = [];
   await user.save();
 
   return toPublicUser(user);
@@ -167,6 +168,26 @@ export async function updateUserStatus(
   const user = await findUserOrThrow(targetId);
   user.isActive = isActive;
   user.refreshTokenHash = null;
+  user.refreshTokenHashes = [];
+  await user.save();
+
+  return toPublicUser(user);
+}
+
+export async function resetUserTwoFactor(targetId: string): Promise<PublicUser> {
+  const user = await findUserOrThrow(targetId);
+
+  user.twoFactorEnabled = false;
+  user.twoFactorSecret = null;
+  user.twoFactorPendingSecret = null;
+  user.twoFactorPendingExpiresAt = null;
+  user.backupCodes = [];
+  user.backupCodesGeneratedAt = null;
+  user.twoFactorChallengeHash = null;
+  user.twoFactorChallengeExpiresAt = null;
+  user.twoFactorChallengeAttempts = 0;
+  user.refreshTokenHash = null;
+  user.refreshTokenHashes = [];
   await user.save();
 
   return toPublicUser(user);
@@ -269,6 +290,7 @@ export async function changePassword(
 
   user.passwordHash = await hashPassword(newPassword);
   user.refreshTokenHash = null;
+  user.refreshTokenHashes = [];
   await user.save();
 }
 

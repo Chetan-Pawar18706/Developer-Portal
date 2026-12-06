@@ -10,7 +10,8 @@ describe('RegisterComponent', () => {
   let fixture: ComponentFixture<RegisterComponent>;
 
   const authStub = {
-    register: () => of(null),
+    register: () =>
+      of({ email: 'jane@example.com', verificationRequired: true as const, expiresInSeconds: 600 }),
     currentUser: signal(null),
     updateProfile: () => of(null),
   };
@@ -61,6 +62,8 @@ describe('RegisterComponent', () => {
   });
 
   it('does not render a role selector that the form does not support', () => {
-    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('Role');
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('select[formControlName="role"]')).toBeNull();
+    expect(host.querySelector('mat-select[formControlName="role"]')).toBeNull();
   });
 });

@@ -22,8 +22,10 @@ their own projects, and internal comments/files are never returned to clients.
 ## Features
 
 - Authentication with 15-minute JWT access tokens and 7-day httpOnly refresh cookies,
-  password reset by email, optional authenticator-app two-factor authentication with
-  one-time backup codes, profile settings and notification preferences.
+  email-address verification, password reset by email, optional authenticator-app
+  two-factor authentication with one-time backup codes, admin-assisted 2FA recovery,
+  multi-device sessions, profile settings and notification preferences. Outbound mail is
+  stored in a durable MongoDB queue and retried with exponential backoff.
 - Developer profiles with uploaded PNG/JPEG pictures or any `http(s)` image URL, job
   title, company, location, skills, bio, website, GitHub and LinkedIn links; any
   signed-in user can view another member's public profile from the project team list and
@@ -83,9 +85,31 @@ npm install
 npm start                     # http://localhost:4200
 ```
 
-The API health check is `GET http://localhost:5000/api/health`. There is no Angular
-dev-server proxy: the browser calls `http://localhost:5000/api` directly and CORS allows
-`CLIENT_URL` with credentials.
+The API health check is `GET http://localhost:5000/api/health`. In development there is no
+Angular dev-server proxy: the browser calls `http://localhost:5000/api` directly and CORS
+allows `CLIENT_URL` with credentials.
+
+### Docker deployment
+
+The production stack runs MongoDB, the API and an Nginx-served Angular build:
+
+```bash
+cp backend/.env.example backend/.env   # fill in real secrets before starting
+docker compose up --build -d
+```
+
+The SPA is available at `http://localhost:8080` by default. Nginx proxies `/api` and
+`/socket.io` to the backend, so the production Angular build uses same-origin relative
+URLs and no CORS preflight is needed. Compose overrides `NODE_ENV=production`,
+`MONGO_URI`, `CLIENT_URL` and `TRUST_PROXY` for the containers; all secrets and SMTP
+settings come from `backend/.env`, which is never committed. Set `APP_PORT` to change the
+published frontend port and `CLIENT_URL` to the public browser origin when deploying
+behind a DNS name or TLS terminator.
+
+`backend/Dockerfile` builds the compiled TypeScript API as a non-root user with a health
+check. `frontend/Dockerfile` builds the production SPA and copies it into Nginx with
+security headers, SPA fallback routing and WebSocket proxying. Uploaded files and MongoDB
+data use named volumes.
 
 ## Environment variables
 
@@ -110,6 +134,7 @@ Backend variables are validated at startup in `backend/src/config/env.ts`. Never
 | `SMTP_USER` | No | `your-smtp-user` | SMTP username |
 | `SMTP_PASS` | No | `your-smtp-password` | SMTP password |
 | `SMTP_FROM` | No | `"Developer Portal" <no-reply@developer-portal.local>` | From header |
+| `EMAIL_WORKER_INTERVAL_MS` | No | `15000` | How often the durable email queue worker polls MongoDB |
 | `CONTACT_RECEIVER_EMAIL` | No | `chetanpawar8125@gmail.com` | Inbox that receives notifications from the public Contact Us form |
 | `SEED_ADMIN_PASSWORD` | No | script default | Optional seed password override (development only) |
 | `SEED_PM_PASSWORD` | No | script default | Optional seed password override (development only) |
@@ -120,13 +145,17 @@ Generate a fresh `TOTP_ENCRYPTION_KEY` for each environment with
 `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. Rotating the
 key makes existing authenticator enrollments unreadable, so re-enroll after a rotation.
 
+In production the API refuses to start while any JWT secret, TOTP key or SMTP credential
+still contains an `.env.example` placeholder. Use independent random values for the three
+JWT secrets.
+
 Starting setup again within the 10-minute setup window reuses the same pending key, so
 re-scanning the QR code after a failed attempt is safe. If a current authenticator code is
 still rejected, make sure the phone's date and time are set automatically and remove any
 older DevPortal entry before scanning the latest QR code.
 
-Frontend URLs live in `frontend/src/environments/environment.ts` and
-`environment.development.ts`:
+Frontend URLs live in `frontend/src/environments/environment.ts` (production) and
+`environment.development.ts`. Development points at the local API:
 
 ```ts
 export const environment = {
@@ -135,6 +164,11 @@ export const environment = {
   socketUrl: 'http://localhost:5000',
 };
 ```
+
+The production build uses same-origin relative paths (`apiUrl: '/api'`, `socketUrl: ''`)
+so it works behind the bundled Nginx container. If the SPA and API are hosted on
+different origins, override those values at build time and set backend `CLIENT_URL` to
+the SPA origin.
 
 ## Seed users
 
@@ -231,9 +265,9 @@ require a Bearer access token except the public auth, health, stored-avatar and
 | --- | --- |
 | Health | `GET /api/health` |
 | Contact | `POST /api/contact` (public, 5 requests/15 min/IP, honeypot field `website`); `GET /api/contact` (admin); `PATCH /api/contact/:id/status` (admin) |
-| Auth | `POST /api/auth/register`, `/login`, `/refresh`, `/logout`, `/forgot-password/send-otp`, `/forgot-password/verify-otp`, `/forgot-password/resend-otp`, `/forgot-password/reset`, `/2fa/verify`; `GET /api/auth/me`, `/2fa/status`; `POST /2fa/setup`, `/2fa/enable`, `/2fa/disable`, `/2fa/backup-codes/regenerate`; `PATCH /api/auth/profile` |
-| Users | `GET /api/users`, `GET /api/users/lookup`, `GET /api/users/:id/profile`, `GET /api/users/:id/avatar` (public image); `POST /api/users`; `PATCH /api/users/me`, `/api/users/me/avatar`, `/api/users/me/password`, `/api/users/:id/role`, `/api/users/:id/status` |
-| Projects | `GET/POST /api/projects`, `GET/PATCH/DELETE /api/projects/:id`, `PATCH /api/projects/:id/status`, `PATCH /api/projects/:id/sign-off`, `POST/DELETE /api/projects/:id/members`, `GET /api/projects/:id/activity`, `GET /api/projects/:id/report.pdf` |
+| Auth | `POST /api/auth/register`, `/login`, `/refresh`, `/logout`, `/verify-email`, `/resend-email-verification`, `/forgot-password/send-otp`, `/forgot-password/verify-otp`, `/forgot-password/resend-otp`, `/forgot-password/reset`, `/2fa/verify`; `GET /api/auth/me`, `/2fa/status`; `POST /2fa/setup`, `/2fa/enable`, `/2fa/disable`, `/2fa/backup-codes/regenerate`; `PATCH /api/auth/profile` |
+| Users | `GET /api/users`, `GET /api/users/lookup`, `GET /api/users/:id/profile`, `GET /api/users/:id/avatar` (public image); `POST /api/users`, `POST /api/users/:id/2fa/reset` (admin); `PATCH /api/users/me`, `/api/users/me/avatar`, `/api/users/me/password`, `/api/users/:id/role`, `/api/users/:id/status` |
+| Projects | `GET/POST /api/projects`, `GET/PATCH/DELETE /api/projects/:id` (DELETE is an admin-only permanent cascade delete), `PATCH /api/projects/:id/archive`, `PATCH /api/projects/:id/status`, `PATCH /api/projects/:id/sign-off`, `POST/DELETE /api/projects/:id/members`, `GET /api/projects/:id/activity`, `GET /api/projects/:id/report.pdf` |
 | Requirements | `GET /api/requirements`, `GET /api/projects/:id/requirements`, `POST /api/projects/:id/requirements`, `GET/PATCH /api/requirements/:id`, `PATCH /api/requirements/:id/status`, `POST /api/requirements/:id/change-request`, `GET /api/requirements/:id/progress` |
 | Tasks | `GET /api/tasks`, `GET /api/projects/:id/tasks`, `POST /api/projects/:id/tasks`, `GET/PATCH/DELETE /api/tasks/:id`, `PATCH /api/tasks/:id/move`, `POST /api/tasks/:id/time-logs`, `PATCH /api/tasks/:id/subtasks`, `POST /api/tasks/:id/client-review` |
 | Issues | `GET /api/issues`, `GET /api/projects/:id/issues`, `POST /api/projects/:id/issues`, `GET/PATCH /api/issues/:id`, `PATCH /api/issues/:id/status`, `POST /api/issues/:id/convert-to-task` |
@@ -245,6 +279,14 @@ require a Bearer access token except the public auth, health, stored-avatar and
 Role gates are applied in route middleware (`allow`, `authenticate`, `projectAccess`) and
 again in services where data visibility depends on project membership. Clients never
 receive `isInternal` comments/files or internal metadata.
+
+Self-registration creates an unverified client account and sends a 6-digit code. The
+account receives tokens only after `POST /api/auth/verify-email`; unverified logins get a
+`403` and can request another code with `POST /api/auth/resend-email-verification`. Each
+successful login or refresh adds an independent refresh-token hash (up to 10 active
+devices). Permanent project deletion removes requirements, tasks, issues, comments, files,
+notifications and activity logs, revokes project socket access, and deletes stored uploads;
+use `PATCH /api/projects/:id/archive` when the history should be retained.
 
 ## Role and permission matrix
 
@@ -483,9 +525,11 @@ Fields marked `select:false` are never returned by normal API queries.
 | `github` | string/null | default `null` | GitHub handle or `http(s)` URL. |
 | `linkedin` | string/null | default `null` | LinkedIn handle or `http(s)` URL. |
 | `isActive` | boolean | default `true` | Deactivated users cannot authenticate. |
+| `emailVerified` | boolean | default `true` (self-registration sets `false`) | Unverified self-registered users are blocked from login until they enter the emailed code. |
 | `notificationPrefs` | object | default all `true` | `emailOnAssignment`, `emailOnMention`, `emailOnStatusChange`, `emailOnReminder`. |
 | `theme` | enum | required, default `light` | `light` or `dark`. |
-| `refreshTokenHash` | string/null | default `null`, `select:false` | Hashed refresh token cookie. |
+| `refreshTokenHashes` | string[] | default `[]`, `select:false`, max 10 | Hashes of active device refresh tokens; each session rotates independently. |
+| `refreshTokenHash` | string/null | default `null`, `select:false` | Legacy single-session hash retained only for migration; cleared on the next login. |
 | `twoFactorEnabled` | boolean | default `false` | Whether the user opted into authenticator-app 2FA. |
 | `twoFactorSecret` | string/null | default `null`, `select:false` | AES-256-GCM encrypted TOTP secret. |
 | `twoFactorPendingSecret` | string/null | default `null`, `select:false` | Encrypted secret for the in-progress setup (10-minute expiry). |
@@ -507,6 +551,33 @@ Fields marked `select:false` are never returned by normal API queries.
 | `attempts` | number | default `0` | Wrong verification attempts; the OTP is invalidated at 5. |
 | `lastSentAt` | date | required | Enforces the 60-second resend cooldown. |
 | `createdAt` | date | auto | Document creation time. |
+
+### `emailverifications`
+
+| Field | Type | Required / default | Description |
+| --- | --- | --- | --- |
+| `user` | ObjectId → `users` | required, unique | Account being verified. |
+| `email` | string | required, unique, lowercase | Normalized destination address. |
+| `otpHash` | string | required, `select:false` | bcrypt hash of the 6-digit verification code. |
+| `expiresAt` | date | required, TTL index | Code expires after 10 minutes. |
+| `attempts` | number | default `0` | Wrong attempts; the code is invalidated at 5. |
+| `lastSentAt` | date | required | Last send time. |
+| `createdAt` / `updatedAt` | date | auto | Timestamps. |
+
+### `emailjobs`
+
+| Field | Type | Required / default | Description |
+| --- | --- | --- | --- |
+| `to` | string | required, lowercase | Recipient address. |
+| `subject` | string | required | Rendered subject. |
+| `text` / `html` | string | required | Rendered message bodies stored until delivery. |
+| `status` | enum | default `pending` | `pending`, `processing`, `sent` or `failed`. |
+| `attempts` | number | default `0` | Delivery attempts so far. |
+| `maxAttempts` | number | default `5` | Attempts before the job is marked failed. |
+| `nextAttemptAt` | date | required | Next retry time; exponential backoff from 1 minute to 1 hour. |
+| `lastError` | string/null | default `null` | Most recent delivery error (truncated to 2000 chars). |
+| `sentAt` | date/null | default `null` | Successful delivery time. |
+| `createdAt` / `updatedAt` | date | auto | Timestamps; stale `processing` jobs are re-queued after 10 minutes. |
 
 ### `projects`
 
@@ -718,5 +789,8 @@ npm audit
 
 Backend tests use `mongodb-memory-server`, so no external database is needed for them.
 The full test-case catalog, automated suite inventory and manual smoke steps are in
-[`TESTING.md`](TESTING.md). `SECURITY_REVIEW.md` documents the security audit,
-dependency-audit results and hardening decisions.
+[`TESTING.md`](TESTING.md). [`docs/openapi.yaml`](docs/openapi.yaml) is the OpenAPI 3
+contract for the API and [`docs/operations.md`](docs/operations.md) covers deployment,
+backups, email-queue recovery, secret rotation and incident runbooks.
+`SECURITY_REVIEW.md` documents the security audit, dependency-audit results and hardening
+decisions.
