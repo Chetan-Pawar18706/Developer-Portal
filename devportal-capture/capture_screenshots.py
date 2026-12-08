@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Capture every accessible DevPortal page per role and build a screenshot report.
+"""Capture every unique DevPortal page and build a screenshot report.
 
 This script never changes the application code, database, or security settings.
 It logs in through the real sign-in form, navigates the real UI, fills forms with
 realistic dummy data and leaves them unsubmitted, except for the explicitly gated
 registration/OTP flows and one public Contact-form message that is submitted only
-when the admin contact list is empty. It writes:
+when the admin contact list is empty. It writes one screenshot per unique
+page/feature with no duplicate copies per role:
 
     screenshots/<role>/<role>_<page-or-state>.png
     manifest.json
@@ -21,6 +22,7 @@ Useful flags:
     --headless                     run without a visible browser
     --base-url http://localhost:4200
     --only-role pm                 capture a single authenticated role
+    --include-states               also capture dialogs, drawers and stepper steps
     --forgot-password-send         send the reset OTP once to the demo account
     --register-demo                register the demo client once (needs DEVPORTAL_OTP)
     --otp 123456                   genuine 6-digit OTP for --register-demo
@@ -35,12 +37,13 @@ import csv
 import json
 import os
 import re
+import shutil
 import sys
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Callable, Iterable, Optional
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 
 try:
     from PIL import Image
@@ -148,12 +151,17 @@ GUEST_PANEL = {
 
 PANEL_ORDER = ("guest", "admin", "pm", "developer", "developer2", "client")
 
+# Unique-page mode keeps one screenshot per page/feature. Shared pages are taken
+# from the first role that can see them (admin/pm usually have the richest data);
+# role dashboards are still captured separately because they differ by role.
+UNIQUE_PANEL_ORDER = ("guest", "admin", "pm", "developer", "client")
+
 FIELD_VALUES: dict[str, str] = {
     "name": "Priya Sharma",
-    "email": "priya.sharma@example.com",
-    "title": "Northwind client portal rollout",
+    "email": "priya.sharma@meridianretail.in",
+    "title": "Meridian client portal rollout",
     "description": (
-        "Deliver a responsive client portal for the Northwind account with project "
+        "Deliver a responsive client portal for Meridian Retail Group with project "
         "tracking, document sharing, approval workflows and delivery reporting."
     ),
     "subject": "Question about the client portal rollout",
@@ -161,13 +169,13 @@ FIELD_VALUES: dict[str, str] = {
         "Hello team, we would like to discuss the upcoming portal rollout. Please share "
         "the delivery timeline for the approval workflow and document previews."
     ),
-    "company": "Northwind Retail",
+    "company": "Meridian Retail Group",
     "jobTitle": "Product Owner",
     "location": "Pune, Maharashtra",
     "avatar": "https://i.pravatar.cc/300?img=32",
-    "website": "https://www.northwind-retail.example.com",
-    "github": "https://github.com/priya-sharma-demo",
-    "linkedin": "https://www.linkedin.com/in/priya-sharma-demo",
+    "website": "https://www.meridianretail.in",
+    "github": "https://github.com/priyasharma-pune",
+    "linkedin": "https://www.linkedin.com/in/priya-sharma-product",
     "skills": "Angular, TypeScript, Product discovery, Accessibility",
     "bio": (
         "Product owner focused on retail customer experiences, delivery visibility "
@@ -197,7 +205,7 @@ FIELD_VALUES: dict[str, str] = {
     ),
     "note": (
         "Please review the latest build and confirm the remaining acceptance criteria "
-        "before the next demo."
+        "before the next review call."
     ),
     "comment": (
         "Thanks for the update. The latest build looks good on our side; please keep "
@@ -215,6 +223,20 @@ SECURITY_SKIP_BY_SLUG: dict[str, set[str]] = {
     "verify-email": {"digits"},
     "verify-otp": {"digits"},
     "reset-password": {"password", "confirmPassword"},
+}
+
+# Dialog, drawer and stepper states keep the full-coverage mode useful, but the
+# default run captures one screenshot per unique page instead.
+STATE_ONLY_SLUGS: set[str] = {
+    "project-new-members",
+    "project-new-review",
+    "requirement-versions",
+    "change-request-dialog",
+    "task-detail-dialog",
+    "task-create-dialog",
+    "issue-create-dialog",
+    "add-member-dialog",
+    "admin-create-user-dialog",
 }
 
 # The profile page has a legitimate public "website" field, so the honeypot skip
@@ -391,7 +413,7 @@ def write_csv(entries: list[dict], path: Path = MANIFEST_CSV) -> None:
                     index,
                     entry.get("panel", ""),
                     entry.get("page", ""),
-                    entry.get("nav", ""),
+                    entry.get("navPath") or navigation_path(entry),
                     entry.get("route", ""),
                     entry.get("file", ""),
                     entry.get("status", "FAILED"),
@@ -842,10 +864,14 @@ def developer2_specs() -> list[PageSpec]:
 
 def specs_for_panel(panel_key: str, role: str, config: "CaptureConfig") -> list[PageSpec]:
     if panel_key == "guest":
-        return guest_specs(config)
-    if panel_key == "developer2":
-        return developer2_specs()
-    return role_specs(panel_key, role)
+        specs = guest_specs(config)
+    elif panel_key == "developer2":
+        specs = developer2_specs()
+    else:
+        specs = role_specs(panel_key, role)
+    if not getattr(config, "include_states", False):
+        specs = [spec for spec in specs if spec.slug not in STATE_ONLY_SLUGS]
+    return specs
 
 
 # ---------------------------------------------------------------------------
@@ -888,7 +914,13 @@ class Session:
 
     def _on_response(self, response) -> None:
         try:
-            if response.status == 429:
+            if response.status != 429:
+                return
+            # Only the application under test counts. Third-party assets such as
+            # the seeded avatar CDN must never abort the whole capture run.
+            hostname = urlparse(response.url or "").hostname or ""
+            app_hostname = urlparse(self.config.base_url).hostname or ""
+            if hostname and hostname in {app_hostname, "localhost", "127.0.0.1"}:
                 self.rate_limited = True
         except Exception:
             pass
@@ -932,7 +964,7 @@ class Session:
         self.page.wait_for_timeout(extra_ms)
         self.check_rate_limit()
 
-    def navigate(self, route: str) -> None:
+    def navigate(self, route: str, *, allow_auth: bool = False) -> None:
         url = self.config.base_url.rstrip("/") + route
         try:
             self.page.goto(url, wait_until="domcontentloaded")
@@ -940,11 +972,17 @@ class Session:
             pass
         self.settle()
         self.check_rate_limit()
-        if self.panel["role"] != "guest" and re.search(r"/auth/(login|register)", self.page.url):
+        if (
+            not allow_auth
+            and self.panel["role"] != "guest"
+            and re.search(r"/auth/(login|register)", self.page.url)
+        ):
             raise AuthLostError("Session was redirected to the sign-in page.")
 
     def login(self) -> None:
-        self.navigate("/auth/login")
+        # The sign-in page itself is the one auth URL an authenticated session
+        # is allowed to open; the guard check must not reject it.
+        self.navigate("/auth/login", allow_auth=True)
         if "/auth/login" not in self.page.url:
             # A previous cookie may still be valid; treat that as logged in.
             return
@@ -977,20 +1015,13 @@ class Session:
         """Discover real record IDs from links or row navigation in the live UI."""
         try:
             self.navigate("/projects")
-            hrefs = self._hrefs()
-            project_ids = _unique(
-                match.group(1)
-                for href in hrefs
-                for match in [re.search(r"/projects/([0-9a-fA-F]{24})(?:/|$|\?)", href)]
-                if match
-            )
+            project_ids = self._wait_for_href(r"/projects/([0-9a-fA-F]{24})(?:/|$|\?)")
             if project_ids:
                 self.ids["project"] = project_ids[0]
                 project_id = self.ids["project"]
 
                 self.navigate(f"/projects/{project_id}/requirements")
-                self.settle()
-                requirement_ids = self._ids_from_hrefs(r"/requirements/([0-9a-fA-F]{24})")
+                requirement_ids = self._wait_for_href(r"/requirements/([0-9a-fA-F]{24})")
                 if not requirement_ids:
                     found = self._click_first_row(r"/requirements/([0-9a-fA-F]{24})")
                     requirement_ids = [found] if found else []
@@ -998,8 +1029,7 @@ class Session:
                     self.ids["requirement"] = requirement_ids[0]
 
                 self.navigate(f"/projects/{project_id}/issues")
-                self.settle()
-                issue_ids = self._ids_from_hrefs(r"/issues/([0-9a-fA-F]{24})")
+                issue_ids = self._wait_for_href(r"/issues/([0-9a-fA-F]{24})")
                 if not issue_ids:
                     found = self._click_first_row(r"/issues/([0-9a-fA-F]{24})")
                     issue_ids = [found] if found else []
@@ -1007,8 +1037,7 @@ class Session:
                     self.ids["issue"] = issue_ids[0]
 
                 self.navigate(f"/projects/{project_id}/overview")
-                self.settle()
-                user_ids = self._ids_from_hrefs(r"/users/([0-9a-fA-F]{24})")
+                user_ids = self._wait_for_href(r"/users/([0-9a-fA-F]{24})")
                 if user_ids:
                     self.ids["user"] = user_ids[0]
         except RateLimitError:
@@ -1017,17 +1046,58 @@ class Session:
             # Discovery is best-effort; specs that depend on a record become SKIPPED.
             return
 
+        if "issue" not in self.ids:
+            try:
+                self.navigate("/issues")
+                issue_ids = self._wait_for_href(r"/issues/([0-9a-fA-F]{24})")
+                if not issue_ids:
+                    found = self._click_first_row(r"/issues/([0-9a-fA-F]{24})")
+                    issue_ids = [found] if found else []
+                if issue_ids:
+                    self.ids["issue"] = issue_ids[0]
+            except RateLimitError:
+                raise
+            except Exception:
+                pass
+
         if "user" not in self.ids and self.panel["role"] == "admin":
             try:
                 self.navigate("/admin/users")
-                self.settle()
-                user_ids = self._ids_from_hrefs(r"/users/([0-9a-fA-F]{24})")
+                user_ids = self._wait_for_href(r"/users/([0-9a-fA-F]{24})")
+                if not user_ids:
+                    found = self._click_first_row(r"/users/([0-9a-fA-F]{24})")
+                    user_ids = [found] if found else []
                 if user_ids:
                     self.ids["user"] = user_ids[0]
             except RateLimitError:
                 raise
             except Exception:
                 pass
+
+        if self.panel["role"] == "client":
+            self._prefer_sign_off_project()
+
+    def _prefer_sign_off_project(self) -> None:
+        """Pick the client's own active project, where the sign-off action is shown."""
+        try:
+            self.navigate("/projects")
+            project_ids = self._wait_for_href(r"/projects/([0-9a-fA-F]{24})(?:/|$|\?)")
+        except RateLimitError:
+            raise
+        except Exception:
+            return
+
+        for project_id in project_ids[:8]:
+            try:
+                self.navigate(f"/projects/{project_id}/overview")
+                button = self.page.get_by_role("button", name=re.compile(r"sign off", re.I))
+                if button.count() > 0 and button.first.is_visible():
+                    self.ids["project"] = project_id
+                    return
+            except RateLimitError:
+                raise
+            except Exception:
+                continue
 
     def _hrefs(self) -> list[str]:
         return self.page.eval_on_selector_all(
@@ -1041,6 +1111,21 @@ class Session:
             for match in [re.search(pattern, href)]
             if match
         )
+
+    def _wait_for_href(self, pattern: str, timeout: int = 12_000) -> list[str]:
+        """Wait until a matching link is rendered, then return the ids it contains."""
+        try:
+            self.page.wait_for_function(
+                """(pattern) => Array.from(document.querySelectorAll('a[href]')).some(
+                    (link) => new RegExp(pattern).test(link.getAttribute('href') || '')
+                )""",
+                arg=pattern,
+                timeout=timeout,
+            )
+        except PlaywrightTimeoutError:
+            pass
+        self.settle()
+        return self._ids_from_hrefs(pattern)
 
     def _click_first_row(self, id_pattern: str) -> Optional[str]:
         """List pages use clickable rows instead of links; read the id from the URL."""
@@ -1301,9 +1386,14 @@ def _value_for(session: Session, name: str) -> Optional[str]:
         }
         return overrides.get(name, FIELD_VALUES.get(name))
     if slug == "login":
+        # Show the real PM account on the sign-in form instead of demo values.
+        pm = next(
+            (account for account in resolve_accounts() if account["panelKey"] == "pm"),
+            None,
+        )
         overrides = {
-            "email": DEMO_REGISTRATION["email"],
-            "password": DEMO_REGISTRATION["password"],
+            "email": pm["email"] if pm else FIELD_VALUES["email"],
+            "password": pm["password"] if pm else FIELD_VALUES["password"],
         }
         return overrides.get(name, FIELD_VALUES.get(name))
     if slug == "forgot-password" and session.config.forgot_password_send:
@@ -1607,6 +1697,131 @@ class CaptureConfig:
     register_demo: bool = False
     forgot_password_send: bool = False
     otp_code: Optional[str] = None
+    include_states: bool = False
+
+
+def _unique_spec_key(spec: PageSpec) -> str:
+    """Return the stable identity of a unique page/state."""
+    if spec.slug == "dashboard":
+        return f"dashboard:{spec.panel_key}"
+    return spec.slug
+
+
+def unique_specs_by_panel(
+    accounts: Iterable[dict[str, str]],
+    config: CaptureConfig,
+) -> dict[str, list[PageSpec]]:
+    """Build one capture plan per panel with no duplicated pages across roles."""
+    panels = panel_by_key(accounts)
+    order = list(UNIQUE_PANEL_ORDER)
+    if config.only_role:
+        wanted = config.only_role.lower()
+        if wanted == "developer2":
+            order = ["guest", "developer2"] if "developer2" in panels else ["guest"]
+        else:
+            order = [
+                key
+                for key in order
+                if key == "guest"
+                or key == wanted
+                or panels.get(key, {}).get("role") == wanted
+            ]
+
+    plan: dict[str, list[PageSpec]] = {}
+    seen: set[str] = set()
+    for panel_key in order:
+        panel = panels.get(panel_key)
+        if not panel:
+            continue
+        specs = specs_for_panel(panel_key, panel["role"], config)
+        kept: list[PageSpec] = []
+        for spec in specs:
+            key = _unique_spec_key(spec)
+            if key in seen:
+                continue
+            seen.add(key)
+            kept.append(spec)
+        if kept:
+            plan[panel_key] = kept
+    return plan
+
+
+ROLE_DASHBOARD = {
+    "guest": "Public site",
+    "admin": "Admin dashboard",
+    "pm": "PM dashboard",
+    "developer": "Developer dashboard",
+    "developer2": "Developer dashboard",
+    "client": "Client dashboard",
+}
+
+GUEST_NAV_PATHS = {
+    "guest:landing": "Public site → Home",
+    "guest:about": "Public site → About us",
+    "guest:contact": "Public site → Contact us",
+    "guest:login": "Public site → Sign in",
+    "guest:register": "Public site → Sign in → Create account",
+    "guest:forgot-password": "Public site → Sign in → Forgot password",
+    "guest:verify-email": "Public site → Create account → Verify email",
+    "guest:verify-otp": "Public site → Sign in → Forgot password → Reset code",
+    "guest:reset-password": (
+        "Public site → Sign in → Forgot password → Reset code → Reset password"
+    ),
+    "guest:two-factor": "Public site → Sign in → Two-factor challenge",
+    "guest:forbidden": "Direct URL /403",
+    "guest:not-found": "Direct URL /404 (also the wildcard route)",
+}
+
+NAV_SEGMENT_LABELS = {
+    "User menu": "Profile menu",
+    "Profile": "Profile settings",
+    "Project": "Projects",
+}
+
+NAV_PLACEHOLDERS = {
+    "{project}": "(first project in list)",
+    "{requirement}": "(selected requirement)",
+    "{issue}": "(selected issue)",
+    "{user}": "(selected team member)",
+}
+
+DIRECT_ONLY_PATHS = {
+    "admin:admin-contact-messages": (
+        "Admin dashboard → Contact messages (no sidebar link; open "
+        "/admin/contact-messages directly)"
+    ),
+    "admin:admin-contact-detail": (
+        "Admin dashboard → Contact messages (open /admin/contact-messages directly) "
+        "→ Read"
+    ),
+    "client:sign-off-dialog": (
+        "Client dashboard → Projects → (client-owned active project) → Overview → Sign off"
+    ),
+}
+
+
+def navigation_path(entry: dict) -> str:
+    """Describe the click path from the starting page to the captured page."""
+    key = entry.get("key", "")
+    if key in GUEST_NAV_PATHS:
+        return GUEST_NAV_PATHS[key]
+    if key in DIRECT_ONLY_PATHS:
+        return DIRECT_ONLY_PATHS[key]
+
+    root = ROLE_DASHBOARD.get(entry.get("panelKey", "guest"), "Dashboard")
+    segments = [part.strip() for part in (entry.get("nav") or "").split(">") if part.strip()]
+    if segments and segments[0] in {"Workspace", "Admin", "Public", "Auth"}:
+        segments = segments[1:]
+
+    cleaned: list[str] = []
+    for segment in segments:
+        for placeholder, label in NAV_PLACEHOLDERS.items():
+            segment = segment.replace(placeholder, label)
+        cleaned.append(NAV_SEGMENT_LABELS.get(segment, segment))
+
+    if not cleaned or cleaned == ["Dashboard"]:
+        return root
+    return " → ".join([root, *cleaned])
 
 
 def _entry_from_spec(
@@ -1618,7 +1833,7 @@ def _entry_from_spec(
     status: str,
     note: str,
 ) -> dict:
-    return {
+    entry = {
         "key": spec.key,
         "panelKey": spec.panel_key,
         "panel": panel["panel"],
@@ -1635,6 +1850,8 @@ def _entry_from_spec(
         "skipFill": spec.skip_fill,
         "capturedAt": iso_now(),
     }
+    entry["navPath"] = navigation_path(entry)
+    return entry
 
 
 def _resolve_route(session: Session, spec: PageSpec) -> Optional[str]:
@@ -1791,21 +2008,13 @@ def run_capture(
     previously_registered = bool(load_manifest_payload().get("registrationCompleted"))
     registration_done = previously_registered
 
-    panel_keys = [key for key in PANEL_ORDER if key in panels]
-    if config.only_role:
-        wanted = config.only_role.lower()
-        panel_keys = [
-            key
-            for key in panel_keys
-            if key == wanted or panels[key]["role"] == wanted or key == "guest"
-        ]
+    plan = unique_specs_by_panel(accounts, config)
 
     with sync_playwright() as playwright:
         browser = launch_browser(playwright, config.headless)
         try:
-            for panel_key in panel_keys:
+            for panel_key, specs in plan.items():
                 panel = panels[panel_key]
-                specs = specs_for_panel(panel_key, panel["role"], config)
                 if not specs:
                     continue
                 if rate_limited:
@@ -1946,7 +2155,8 @@ def capture_spec(session: Session, spec: PageSpec) -> dict:
         route = resolved
         session.navigate(route)
 
-        if re.search(r"/403$", session.page.url):
+        expected_forbidden = route.split("?")[0].rstrip("/").endswith("/403")
+        if re.search(r"/403$", session.page.url) and not expected_forbidden:
             return _entry_from_spec(
                 spec,
                 panel,
@@ -2312,12 +2522,19 @@ def build_docx(entries: list[dict], output_path: Path = REPORT_DOCX) -> None:
 
     # Navigation index
     document.add_heading("Navigation index", level=1)
-    index_table = document.add_table(rows=1, cols=5)
+    document.add_paragraph(
+        "Each row shows the click path that leads to the captured page, starting from "
+        "the public site or the role dashboard."
+    )
+    index_table = document.add_table(rows=1, cols=6)
     index_table.style = "Table Grid"
     index_table.alignment = WD_TABLE_ALIGNMENT.CENTER
-    headers = ["#", "Panel", "Page / state", "Route", "Status"]
-    for cell, text in zip(index_table.rows[0].cells, headers):
+    index_table.autofit = False
+    headers = ["#", "Panel", "Page / state", "How to reach", "Route", "Status"]
+    column_widths_mm = (8, 19, 33, 62, 40, 12)
+    for cell, text, width_mm in zip(index_table.rows[0].cells, headers, column_widths_mm):
         cell.text = text
+        cell.width = Mm(width_mm)
         for paragraph in cell.paragraphs:
             for run in paragraph.runs:
                 run.bold = True
@@ -2328,11 +2545,13 @@ def build_docx(entries: list[dict], output_path: Path = REPORT_DOCX) -> None:
             str(index),
             entry.get("panel", ""),
             entry.get("page", ""),
+            entry.get("navPath") or navigation_path(entry),
             entry.get("route", ""),
             entry.get("status", "FAILED"),
         ]
-        for cell, text in zip(cells, values):
+        for cell, text, width_mm in zip(cells, values, column_widths_mm):
             cell.text = text
+            cell.width = Mm(width_mm)
             for paragraph in cell.paragraphs:
                 for run in paragraph.runs:
                     run.font.size = Pt(7.5)
@@ -2347,6 +2566,12 @@ def build_docx(entries: list[dict], output_path: Path = REPORT_DOCX) -> None:
         first_image = False
         heading = document.add_heading(level=2)
         heading.add_run(f"{index}. {entry.get('panel', '')} — {entry.get('page', '')}")
+        reach_paragraph = document.add_paragraph()
+        reach_run = reach_paragraph.add_run(
+            f"How to reach: {entry.get('navPath') or navigation_path(entry)}"
+        )
+        reach_run.bold = True
+        reach_run.font.size = Pt(9)
         route_paragraph = document.add_paragraph()
         route_run = route_paragraph.add_run(entry.get("route", ""))
         route_run.font.name = "Consolas"
@@ -2440,7 +2665,7 @@ def _fit_image_mm(path: Path, max_width_mm: float, max_height_mm: float) -> tupl
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Capture DevPortal pages per role and build a screenshot report."
+        description="Capture each unique DevPortal page once and build a screenshot report."
     )
     parser.add_argument(
         "--base-url",
@@ -2456,6 +2681,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--only-role",
         default=None,
         help="Capture only one role: admin, pm, developer, developer2 or client.",
+    )
+    parser.add_argument(
+        "--include-states",
+        action="store_true",
+        help=(
+            "Also capture dialogs, drawers and stepper steps. By default only one "
+            "screenshot per unique page is written."
+        ),
     )
     parser.add_argument(
         "--forgot-password-send",
@@ -2488,11 +2721,16 @@ def main(argv: Optional[list[str]] = None) -> int:
         register_demo=bool(args.register_demo),
         forgot_password_send=bool(args.forgot_password_send),
         otp_code=args.otp,
+        include_states=bool(args.include_states),
     )
 
     print(f"DevPortal screenshot capture -> {config.base_url}")
     print("Credentials are read from backend/.env overrides or seed.ts fallbacks.")
     print("No passwords or one-time codes are printed.")
+
+    if not config.only_role and SCREENSHOT_DIR.exists():
+        shutil.rmtree(SCREENSHOT_DIR)
+        print("Removed previous screenshots so the output contains only unique pages.")
 
     entries, rate_limited, registration_done = run_capture(config)
     forgot_password_sent = bool(

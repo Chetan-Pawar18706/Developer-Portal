@@ -1,0 +1,45 @@
+﻿#,Role/Panel,Page/State,Navigation Path,Route,File,Status,Note
+1,Guest,Landing page,Public site → Home,/,screenshots/guest/guest_landing.png,OK,Public marketing page.
+2,Guest,About us,Public site → About us,/about,screenshots/guest/guest_about.png,OK,
+3,Guest,Contact us,Public site → Contact us,/contact,screenshots/guest/guest_contact.png,OK,Contact honeypot field 'website' intentionally left empty.
+4,Guest,Sign in,Public site → Sign in,/auth/login,screenshots/guest/guest_login.png,OK,
+5,Guest,Create account,Public site → Sign in → Create account,/auth/register,screenshots/guest/guest_register.png,OK,Registration form is filled but not submitted in a normal capture run.
+6,Guest,Forgot password,Public site → Sign in → Forgot password,/auth/forgot-password,screenshots/guest/guest_forgot-password.png,OK,
+7,Guest,Verify email (OTP),Public site → Create account → Verify email,/auth/verify-email?email=chetanpawar1876%40gmail.com,screenshots/guest/guest_verify-email.png,OK,OTP boxes left empty: a genuine emailed code is required.
+8,Guest,Access denied (403),Direct URL /403,/403,screenshots/guest/guest_forbidden.png,OK,
+9,Guest,Page not found (404),Direct URL /404 (also the wildcard route),/404,screenshots/guest/guest_not-found.png,OK,The wildcard route renders the same component; captured once.
+10,Guest,Password reset OTP,Public site → Sign in → Forgot password → Reset code,/auth/verify-otp,screenshots/guest/guest_verify-otp.png,SKIPPED,Requires a genuine reset code sent from the Forgot password page. Run with --forgot-password-send to request exactly one code.
+11,Guest,Reset password,Public site → Sign in → Forgot password → Reset code → Reset password,/auth/reset-password,screenshots/guest/guest_reset-password.png,SKIPPED,The route is guarded by a verified reset token. No token is fabricated and the database is never edited.
+12,Guest,Two-factor challenge,Public site → Sign in → Two-factor challenge,/auth/two-factor,screenshots/guest/guest_two-factor.png,SKIPPED,Requires an active 2FA challenge for an account with 2FA enabled. Security settings are never bypassed.
+13,Admin,Dashboard,Admin dashboard,/dashboard,screenshots/admin/admin_dashboard.png,OK,
+14,Admin,Profile,Admin dashboard → Profile menu → Profile settings,/profile,screenshots/admin/admin_profile.png,OK,
+15,Admin,Security settings,Admin dashboard → Profile menu → Security,/profile/security,screenshots/admin/admin_profile-security.png,OK,Password and OTP fields are exempt security fields and are left blank.
+16,Admin,Notifications,Admin dashboard → Toolbar → Notifications,/notifications,screenshots/admin/admin_notifications.png,OK,
+17,Admin,Search workspace,Admin dashboard → Toolbar → Search,/search,screenshots/admin/admin_search.png,OK,Search box filled with a broad sample query; results shown as-is.
+18,Admin,Messages,Admin dashboard → Messages,/communication,screenshots/admin/admin_communication.png,OK,
+19,Admin,Projects list,Admin dashboard → Projects,/projects,screenshots/admin/admin_projects.png,OK,
+20,Admin,Create project (basic info),Admin dashboard → Projects → New project → Basic info,/projects/new,screenshots/admin/admin_project-new-basic.png,OK,Stepper step 1 filled; form is not submitted.
+21,Admin,Project overview,Admin dashboard → Projects → (first project in list) → Overview,/projects/6afeb26336df40a1f1a4e443/overview,screenshots/admin/admin_project-overview.png,OK,
+22,Admin,Create requirement,Admin dashboard → Projects → (first project in list) → Requirements → New,/projects/6afeb26336df40a1f1a4e443/requirements/new,screenshots/admin/admin_requirement-new.png,OK,Requirement form filled; not submitted.
+23,Admin,Project requirements,Admin dashboard → Projects → (first project in list) → Requirements,/projects/6afeb26336df40a1f1a4e443/requirements,screenshots/admin/admin_project-requirements.png,OK,
+24,Admin,Requirement detail,Admin dashboard → Projects → (first project in list) → Requirements → (selected requirement),/projects/6afeb26336df40a1f1a4e443/requirements/6afeb26336df40a1f1a4e444,screenshots/admin/admin_requirement-detail.png,OK,
+25,Admin,Edit requirement,Admin dashboard → Projects → (first project in list) → Requirements → (selected requirement) → Edit,/projects/6afeb26336df40a1f1a4e443/requirements/6afeb26336df40a1f1a4e444/edit,screenshots/admin/admin_requirement-edit.png,OK,Edit form filled; not submitted.
+26,Admin,Project task board,Admin dashboard → Projects → (first project in list) → Tasks,/projects/6afeb26336df40a1f1a4e443/tasks,screenshots/admin/admin_project-tasks.png,OK,
+27,Admin,Project issues,Admin dashboard → Projects → (first project in list) → Issues,/projects/6afeb26336df40a1f1a4e443/issues,screenshots/admin/admin_project-issues.png,OK,
+28,Admin,Issue detail,Admin dashboard → Projects → (first project in list) → Issues → (selected issue),/projects/6afeb26336df40a1f1a4e443/issues/6b183eb43d03223d976a9ca6,screenshots/admin/admin_issue-detail.png,OK,
+29,Admin,Project files,Admin dashboard → Projects → (first project in list) → Files,/projects/6afeb26336df40a1f1a4e443/files,screenshots/admin/admin_project-files.png,OK,
+30,Admin,Project discussion,Admin dashboard → Projects → (first project in list) → Discussion,/projects/6afeb26336df40a1f1a4e443/discussion,screenshots/admin/admin_project-discussion.png,OK,
+31,Admin,Project activity,Admin dashboard → Projects → (first project in list) → Activity,/projects/6afeb26336df40a1f1a4e443/activity,screenshots/admin/admin_project-activity.png,OK,
+32,Admin,Project reports,Admin dashboard → Projects → (first project in list) → Reports,/projects/6afeb26336df40a1f1a4e443/reports,screenshots/admin/admin_project-reports.png,OK,
+33,Admin,Requirements workspace,Admin dashboard → Requirements,/requirements,screenshots/admin/admin_global-requirements.png,OK,
+34,Admin,My tasks,Admin dashboard → Tasks,/tasks,screenshots/admin/admin_global-tasks.png,OK,
+35,Admin,All issues,Admin dashboard → Issues,/issues,screenshots/admin/admin_global-issues.png,OK,
+36,Admin,All files,Admin dashboard → Files,/files,screenshots/admin/admin_global-files.png,OK,
+37,Admin,Team member profile,Admin dashboard → Projects → Members → (selected team member),/users/6afeb26336df40a1f1a4e406,screenshots/admin/admin_developer-profile.png,OK,Public work profile of an accessible team member.
+38,Admin,User administration,Admin dashboard → Users,/admin/users,screenshots/admin/admin_admin-users.png,OK,
+39,Admin,Contact messages,Admin dashboard → Contact messages (no sidebar link; open /admin/contact-messages directly),/admin/contact-messages,screenshots/admin/admin_admin-contact-messages.png,OK,
+40,Admin,Contact message detail,Admin dashboard → Contact messages (open /admin/contact-messages directly) → Read,/admin/contact-messages,screenshots/admin/admin_admin-contact-detail.png,OK,"First message in the admin list. If none exists, one real message is submitted through the public Contact form first."
+41,PM,Dashboard,PM dashboard,/dashboard,screenshots/pm/pm_dashboard.png,OK,
+42,Developer,Dashboard,Developer dashboard,/dashboard,screenshots/developer/developer_dashboard.png,OK,
+43,Client,Dashboard,Client dashboard,/dashboard,screenshots/client/client_dashboard.png,OK,
+44,Client,Delivery sign-off dialog,Client dashboard → Projects → (client-owned active project) → Overview → Sign off,/projects/6afeb26336df40a1f1a4e407/overview,screenshots/client/client_sign-off-dialog.png,OK,Sign-off dialog opened for the client owner; not submitted.
