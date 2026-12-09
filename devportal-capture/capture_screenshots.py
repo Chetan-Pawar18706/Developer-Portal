@@ -28,24 +28,33 @@ Useful flags:
     --reset-otp 123456             genuine reset code, to reach reset-password
     --otp-from-queue               read that genuine code back from the backend
                                    outbound email queue (read-only) instead
+    --two-factor-demo              capture the real 2FA challenge on the demo client
+                                   (2FA is enabled just for the capture, then turned off)
     --register-demo                register the demo client once (needs DEVPORTAL_OTP)
     --otp 123456                   genuine 6-digit OTP for --register-demo
 
 The script never guesses or fabricates an OTP and never edits the database. The
 optional --otp-from-queue flag only reads the already-queued email so the guarded
-reset-password screen can be captured; the reset form is never submitted.
+reset-password screen can be captured; the reset form is never submitted. Likewise
+--two-factor-demo drives the real security settings UI (temporary on, then off)
+and never bypasses the challenge.
 """
 
 from __future__ import annotations
 
 import argparse
+import base64
 import csv
+import hashlib
+import hmac
 import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
+import time
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
@@ -1707,6 +1716,7 @@ class CaptureConfig:
     reset_email: Optional[str] = None
     reset_otp: Optional[str] = None
     read_otp_from_queue: bool = False
+    two_factor_demo: bool = False
     include_states: bool = False
 
 
@@ -2313,7 +2323,7 @@ const uri = match[1].trim().replace(/^["']|["']$/g, '');
   await mongoose.connect(uri, { serverSelectionTimeoutMS: 8000 });
   const job = await mongoose.connection.db
     .collection('emailjobs')
-    .findOne({ to: email, subject: /verification code/i }, { sort: { createdAt: -1 } });
+    .findOne({ to: email, text: /\b\d{6}\b/ }, { sort: { createdAt: -1 } });
   if (!job) process.exit(3);
   const code = ((job.text || '').match(/\b(\d{6})\b/) || [])[1];
   if (code) process.stdout.write(code);
@@ -2332,6 +2342,352 @@ const uri = match[1].trim().replace(/^["']|["']$/g, '');
         return None
     code = (completed.stdout or "").strip()
     return code if re.fullmatch(r"\d{6}", code) else None
+
+
+def _wait_for_queue_otp(email: str, timeout_seconds: float = 25.0) -> Optional[str]:
+    """Poll the read-only outbound queue until the newest genuine code appears."""
+    deadline = time.time() + timeout_seconds
+    while time.time() < deadline:
+        code = _latest_otp_from_queue(email)
+        if code:
+            return code
+        time.sleep(2.0)
+    return None
+
+
+def _totp_code(secret: str) -> str:
+    """Compute the current RFC 6238 code for a base32 secret (SHA1, 6 digits).
+
+    The secret belongs to the temporary demo account and is never printed.
+    """
+    normalized = re.sub(r"\s+", "", secret).upper()
+    padding = (-len(normalized)) % 8
+    key = base64.b32decode(normalized + "=" * padding)
+    counter = int(time.time() // 30)
+    digest = hmac.new(key, struct.pack(">Q", counter), hashlib.sha1).digest()
+    offset = digest[-1] & 0x0F
+    value = struct.unpack(">I", digest[offset : offset + 4])[0] & 0x7FFFFFFF
+    return str(value % 10**6).zfill(6)
+
+
+def _demo_panel() -> dict[str, str]:
+    panel = dict(GUEST_PANEL)
+    panel["name"] = DEMO_REGISTRATION["name"]
+    panel["email"] = DEMO_REGISTRATION["email"]
+    panel["password"] = DEMO_REGISTRATION["password"]
+    return panel
+
+
+def _demo_login(session: "Session") -> str:
+    """Sign in through the real form; report where the app sent the demo user."""
+    page = session.page
+    session.navigate("/auth/login", allow_auth=True)
+    if "/auth/login" not in page.url:
+        return "in-app"
+    page.locator('input[formControlName="email"]').fill(DEMO_REGISTRATION["email"])
+    page.locator("app-password-field input").fill(DEMO_REGISTRATION["password"])
+    page.get_by_role("button", name=re.compile(r"^sign in$", re.I)).click()
+    try:
+        page.wait_for_url(
+            re.compile(r"/dashboard|/auth/two-factor|/auth/verify-email"),
+            timeout=25_000,
+        )
+    except PlaywrightTimeoutError:
+        pass
+    session.settle()
+    if "/auth/two-factor" in page.url:
+        return "two-factor"
+    if "/auth/verify-email" in page.url:
+        return "verify-email"
+    if "/dashboard" in page.url:
+        return "dashboard"
+    return "failed"
+
+
+def _verify_demo_email(session: "Session", allow_resend: bool = False) -> tuple[bool, str]:
+    """Enter the genuine verification code that the backend queued for the demo."""
+    page = session.page
+    if "/auth/verify-email" not in page.url:
+        session.navigate(
+            f"/auth/verify-email?email={quote(DEMO_REGISTRATION['email'])}"
+        )
+        session.settle()
+    boxes = page.locator(".otp-box")
+    if boxes.count() < 6:
+        return False, "The verification code boxes were not found."
+
+    def submit_code() -> bool:
+        for index, digit in enumerate(code):
+            boxes.nth(index).fill(digit)
+        verify_button = page.get_by_role(
+            "button", name=re.compile(r"verify email", re.I)
+        ).first
+        if (
+            verify_button.count()
+            and verify_button.is_visible()
+            and verify_button.is_enabled()
+        ):
+            verify_button.click()
+        try:
+            page.wait_for_url(re.compile(r"/dashboard"), timeout=25_000)
+        except PlaywrightTimeoutError:
+            pass
+        session.settle()
+        return "/dashboard" in page.url
+
+    code = _wait_for_queue_otp(DEMO_REGISTRATION["email"], timeout_seconds=30.0)
+    if not code:
+        return False, "No verification email for the demo account was found in the queue."
+    if submit_code():
+        return True, ""
+
+    if not allow_resend:
+        return False, "The genuine verification code was not accepted."
+
+    # At most one controlled resend, and only after the UI cooldown has passed.
+    resend = page.get_by_role("button", name=re.compile(r"resend", re.I)).first
+    try:
+        deadline = time.time() + 70
+        while time.time() < deadline and not (
+            resend.count() and resend.is_visible() and resend.is_enabled()
+        ):
+            page.wait_for_timeout(2_000)
+        if not (resend.count() and resend.is_visible() and resend.is_enabled()):
+            return False, "The verification code was not accepted and resend stayed locked."
+        resend.click()
+        page.wait_for_timeout(2_000)
+        session.settle()
+    except Exception as exc:
+        return False, f"The verification code was not accepted: {session.sanitize(exc)}"
+
+    code = _wait_for_queue_otp(DEMO_REGISTRATION["email"], timeout_seconds=30.0)
+    if not code:
+        return False, "The resent verification email was not found in the queue."
+    if submit_code():
+        return True, ""
+    return False, "The resent verification code was not accepted either."
+
+
+def _register_demo_account(session: "Session") -> tuple[bool, str]:
+    """Register the demo client once through the real form, then verify its email."""
+    page = session.page
+    session.navigate("/auth/register")
+    page.locator('input[formControlName="name"]').fill(DEMO_REGISTRATION["name"])
+    page.locator('input[formControlName="email"]').fill(DEMO_REGISTRATION["email"])
+    page.locator("app-password-field input").first.fill(DEMO_REGISTRATION["password"])
+    page.locator("app-password-field input").nth(1).fill(DEMO_REGISTRATION["password"])
+    page.get_by_role(
+        "button", name=re.compile(r"create account|register|sign up", re.I)
+    ).first.click()
+    try:
+        page.wait_for_url(re.compile(r"/auth/verify-email"), timeout=25_000)
+    except PlaywrightTimeoutError:
+        alert = ""
+        try:
+            alert = page.locator('[role="alert"]').first.inner_text(timeout=2_000)
+        except Exception:
+            pass
+        detail = f" UI message: {session.sanitize(alert)}" if alert else ""
+        return False, f"Registration was rejected by the app.{detail}".strip()
+    session.settle()
+    return _verify_demo_email(session)
+
+
+def _logout(session: "Session") -> None:
+    page = session.page
+    if "/auth/login" in page.url:
+        return
+    session.navigate("/dashboard")
+    menu = page.locator('button[aria-label="Open profile menu"]').first
+    if not menu.count():
+        raise RuntimeError("The profile menu was not available to sign out.")
+    menu.click()
+    item = page.get_by_role("menuitem", name=re.compile(r"log out", re.I)).first
+    item.wait_for(state="visible", timeout=10_000)
+    item.click()
+    try:
+        page.wait_for_url(re.compile(r"/auth/login"), timeout=15_000)
+    except PlaywrightTimeoutError:
+        pass
+    session.settle()
+
+
+def _enable_demo_two_factor(session: "Session") -> tuple[bool, str, Optional[str]]:
+    """Turn on 2FA for the demo account with a real setup key and generated code."""
+    page = session.page
+    session.navigate("/profile/security")
+    if page.get_by_text("Two-factor authentication is on").count():
+        return (
+            False,
+            "The demo account already had two-factor enabled before this run; "
+            "the existing setting was left untouched.",
+            None,
+        )
+    setup_button = page.get_by_role(
+        "button", name=re.compile(r"set up authenticator app", re.I)
+    ).first
+    if not (setup_button.count() and setup_button.is_visible()):
+        return False, "The authenticator setup button was not available.", None
+    setup_button.click()
+    secret_label = page.locator("code.setup-secret").first
+    try:
+        secret_label.wait_for(state="visible", timeout=15_000)
+    except PlaywrightTimeoutError:
+        return False, "The authenticator setup key did not appear.", None
+    secret = secret_label.inner_text().strip()
+    if not secret:
+        return False, "The authenticator setup key was empty.", None
+    code_input = page.locator('input[autocomplete="one-time-code"]').first
+    code_input.fill(_totp_code(secret))
+    page.get_by_role(
+        "button", name=re.compile(r"enable two-factor authentication", re.I)
+    ).first.click()
+    try:
+        page.get_by_text("Two-factor authentication is on").first.wait_for(timeout=20_000)
+    except PlaywrightTimeoutError:
+        return (
+            False,
+            "Two-factor authentication did not turn on after entering the generated code.",
+            secret,
+        )
+    session.settle()
+    return True, "", secret
+
+
+def _revert_demo_two_factor(session: "Session", secret: Optional[str]) -> bool:
+    """Turn 2FA back off, completing the login challenge first when needed."""
+    if not secret:
+        return False
+    page = session.page
+    if "/auth/two-factor" in page.url:
+        boxes = page.locator(".otp-box")
+        if boxes.count() < 6:
+            return False
+        for index, digit in enumerate(_totp_code(secret)):
+            boxes.nth(index).fill(digit)
+        try:
+            page.wait_for_url(re.compile(r"/dashboard"), timeout=20_000)
+        except PlaywrightTimeoutError:
+            return False
+        session.settle()
+    if "/dashboard" not in page.url:
+        session.navigate("/dashboard")
+    session.navigate("/profile/security")
+    if page.get_by_text("Two-factor authentication is off").count():
+        return True
+    disable_button = page.get_by_role(
+        "button", name=re.compile(r"turn off two-factor authentication", re.I)
+    ).first
+    if not (disable_button.count() and disable_button.is_visible()):
+        return False
+    disable_button.click()
+    page.locator("app-password-field input").first.fill(DEMO_REGISTRATION["password"])
+    page.locator('input[formcontrolname="code"]').first.fill(_totp_code(secret))
+    page.get_by_role("button", name=re.compile(r"^turn off 2fa$", re.I)).first.click()
+    try:
+        page.get_by_text("Two-factor authentication is off").first.wait_for(timeout=20_000)
+    except PlaywrightTimeoutError:
+        return False
+    session.settle()
+    return True
+
+
+def _capture_two_factor_demo(config: CaptureConfig) -> dict:
+    """Capture the real two-factor challenge page and restore the demo account.
+
+    The demo client is registered/verified only when needed. Two-factor is turned
+    on for that one demo account, the login challenge screen is captured, and the
+    setting is then turned off again. No challenge code is entered before the
+    screenshot, so the form stays empty in the image.
+    """
+    spec = PageSpec(
+        "guest",
+        "two-factor",
+        "Two-factor challenge",
+        "Auth > Two-factor",
+        "/auth/two-factor",
+        skip_fill=True,
+        note=(
+            "Reached after a real sign-in on an account with two-factor enabled; the "
+            "challenge form is left unfilled."
+        ),
+    )
+    panel = dict(GUEST_PANEL)
+    file_path = SCREENSHOT_DIR / spec.panel_key / f"{spec.panel_key}_{slugify(spec.slug)}.png"
+
+    def result(status: str, note: str) -> dict:
+        return _entry_from_spec(
+            spec,
+            panel,
+            route="/auth/two-factor",
+            file_path=file_path,
+            status=status,
+            note=note,
+        )
+
+    secret: Optional[str] = None
+    enabled_now = False
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=config.headless)
+            context = browser.new_context(viewport={"width": 1920, "height": 1080})
+            session = Session(context, _demo_panel(), config)
+            try:
+                state = _demo_login(session)
+                if state in {"failed", "verify-email"}:
+                    ok, message = _verify_demo_email(session, allow_resend=True)
+                    if ok:
+                        state = "dashboard"
+                    elif state == "failed":
+                        ok, message = _register_demo_account(session)
+                        if not ok:
+                            return result("SKIPPED", message)
+                        state = "dashboard"
+                    else:
+                        return result("SKIPPED", message)
+
+                if state == "dashboard":
+                    ok, message, secret = _enable_demo_two_factor(session)
+                    if not ok:
+                        return result("FAILED", message)
+                    enabled_now = True
+                    _logout(session)
+                    state = _demo_login(session)
+
+                if state != "two-factor":
+                    return result(
+                        "FAILED",
+                        "Signing in did not open the two-factor challenge page.",
+                    )
+
+                session.settle(extra_ms=800)
+                captured, capture_note = capture_page(session, file_path, spec.full_page)
+                if not captured:
+                    return result("FAILED", capture_note or "Screenshot capture failed.")
+                if not _revert_demo_two_factor(session, secret):
+                    return result(
+                        "FAILED",
+                        "The screenshot was captured, but the temporary two-factor setting "
+                        "could not be turned off on the demo account; turn it off manually.",
+                    )
+                return result(
+                    "OK",
+                    "Captured after a real sign-in on an account with two-factor enabled. "
+                    "The setting was enabled only for this capture and turned off afterwards.",
+                )
+            finally:
+                if enabled_now and secret:
+                    try:
+                        _revert_demo_two_factor(session, secret)
+                    except Exception:
+                        pass
+                context.close()
+    except RateLimitError:
+        return result("SKIPPED", "Run stopped because the app returned HTTP 429.")
+    except Exception as exc:
+        message = str(exc).replace(DEMO_REGISTRATION["password"], "***")
+        message = message.replace("\n", " ").strip()[:300]
+        return result("FAILED", f"Two-factor capture failed: {message}")
 
 
 def _capture_verify_otp_after_send(
@@ -2866,6 +3222,15 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--two-factor-demo",
+        action="store_true",
+        help=(
+            "Capture the real two-factor challenge page on the demo client. The demo "
+            "account is registered/verified only when needed, 2FA is turned on just for "
+            "this capture, and the setting is turned off again afterwards."
+        ),
+    )
+    parser.add_argument(
         "--register-demo",
         action="store_true",
         help="Register the demo client once through the real form (requires --otp).",
@@ -2891,12 +3256,37 @@ def main(argv: Optional[list[str]] = None) -> int:
         reset_email=args.reset_email,
         reset_otp=args.reset_otp,
         read_otp_from_queue=bool(args.otp_from_queue),
+        two_factor_demo=bool(args.two_factor_demo),
         include_states=bool(args.include_states),
     )
 
     print(f"DevPortal screenshot capture -> {config.base_url}")
     print("Credentials are read from backend/.env overrides or seed.ts fallbacks.")
     print("No passwords or one-time codes are printed.")
+
+    if config.two_factor_demo:
+        payload = load_manifest_payload()
+        previous = list(payload.get("entries", []))
+        entry = _capture_two_factor_demo(config)
+        merged = merge_entries(previous, [entry]) if previous else [entry]
+        for item in merged:
+            item["navPath"] = navigation_path(item)
+        write_manifest(
+            merged,
+            base_url=config.base_url,
+            rate_limited=bool(payload.get("rateLimited")),
+            registration_done=bool(payload.get("registrationCompleted")),
+            forgot_password_sent=bool(payload.get("forgotPasswordSent")),
+        )
+        write_csv(merged)
+        build_docx(merged)
+        counts = status_counts(merged)
+        print(f"Two-factor entry: {entry['status']} - {entry['note']}")
+        print(
+            f"Done. OK={counts['OK']} FAILED={counts['FAILED']} SKIPPED={counts['SKIPPED']} "
+            f"-> {SCRIPT_DIR}"
+        )
+        return 0 if entry["status"] != "FAILED" else 1
 
     if not config.only_role and SCREENSHOT_DIR.exists():
         shutil.rmtree(SCREENSHOT_DIR)

@@ -1,13 +1,13 @@
 {
-  "generatedAt": "2026-12-09T09:02:25+05:30",
+  "generatedAt": "2026-12-09T09:24:54+05:30",
   "baseUrl": "http://localhost:4200",
   "rateLimited": false,
   "registrationCompleted": false,
   "forgotPasswordSent": true,
   "totals": {
-    "OK": 43,
+    "OK": 44,
     "FAILED": 0,
-    "SKIPPED": 1
+    "SKIPPED": 0
   },
   "entries": [
     {
@@ -228,13 +228,13 @@
       "nav": "Auth > Two-factor",
       "route": "/auth/two-factor",
       "file": "screenshots/guest/guest_two-factor.png",
-      "status": "SKIPPED",
-      "note": "Requires an active 2FA challenge for an account with 2FA enabled. Security settings are never bypassed.",
+      "status": "OK",
+      "note": "Captured after a real sign-in on an account with two-factor enabled. The setting was enabled only for this capture and turned off afterwards.",
       "setup": null,
       "afterFill": null,
       "fullPage": true,
       "skipFill": true,
-      "capturedAt": "2026-12-09T09:01:38+05:30",
+      "capturedAt": "2026-12-09T09:24:46+05:30",
       "navPath": "Public site \u2192 Sign in \u2192 Two-factor challenge",
       "index": 12
     },

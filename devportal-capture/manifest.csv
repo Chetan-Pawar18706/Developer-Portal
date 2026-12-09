@@ -10,7 +10,7 @@
 9,Guest,Page not found (404),Direct URL /404 (also the wildcard route),/404,screenshots/guest/guest_not-found.png,OK,The wildcard route renders the same component; captured once.
 10,Guest,Password reset OTP,Public site → Sign in → Forgot password → Reset code,/auth/verify-otp,screenshots/guest/guest_verify-otp.png,OK,Reached after sending exactly one reset OTP to admin@devpor.com.
 11,Guest,Reset password,Public site → Sign in → Forgot password → Reset code → Reset password,/auth/reset-password,screenshots/guest/guest_reset-password.png,OK,Reached after verifying a genuine code read from the outbound email queue (read-only); the reset form is not submitted.
-12,Guest,Two-factor challenge,Public site → Sign in → Two-factor challenge,/auth/two-factor,screenshots/guest/guest_two-factor.png,SKIPPED,Requires an active 2FA challenge for an account with 2FA enabled. Security settings are never bypassed.
+12,Guest,Two-factor challenge,Public site → Sign in → Two-factor challenge,/auth/two-factor,screenshots/guest/guest_two-factor.png,OK,Captured after a real sign-in on an account with two-factor enabled. The setting was enabled only for this capture and turned off afterwards.
 13,Admin,Dashboard,Admin dashboard,/dashboard,screenshots/admin/admin_dashboard.png,OK,
 14,Admin,Profile,Admin dashboard → Profile menu → Profile settings,/profile,screenshots/admin/admin_profile.png,OK,
 15,Admin,Security settings,Admin dashboard → Profile menu → Security,/profile/security,screenshots/admin/admin_profile-security.png,OK,Password and OTP fields are exempt security fields and are left blank.
