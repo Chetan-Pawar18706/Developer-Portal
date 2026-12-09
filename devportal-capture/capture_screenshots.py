@@ -23,11 +23,17 @@ Useful flags:
     --base-url http://localhost:4200
     --only-role pm                 capture a single authenticated role
     --include-states               also capture dialogs, drawers and stepper steps
-    --forgot-password-send         send the reset OTP once to the demo account
+    --forgot-password-send         send one reset OTP from the real form
+    --reset-email you@example.com  recipient for --forgot-password-send
+    --reset-otp 123456             genuine reset code, to reach reset-password
+    --otp-from-queue               read that genuine code back from the backend
+                                   outbound email queue (read-only) instead
     --register-demo                register the demo client once (needs DEVPORTAL_OTP)
     --otp 123456                   genuine 6-digit OTP for --register-demo
 
-The script never guesses or fabricates an OTP and never edits the database.
+The script never guesses or fabricates an OTP and never edits the database. The
+optional --otp-from-queue flag only reads the already-queued email so the guarded
+reset-password screen can be captured; the reset form is never submitted.
 """
 
 from __future__ import annotations
@@ -38,6 +44,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -1398,7 +1405,7 @@ def _value_for(session: Session, name: str) -> Optional[str]:
         return overrides.get(name, FIELD_VALUES.get(name))
     if slug == "forgot-password" and session.config.forgot_password_send:
         if name == "email":
-            return DEMO_REGISTRATION["email"]
+            return session.config.reset_email or DEMO_REGISTRATION["email"]
     if slug in {"verify-email", "verify-otp"}:
         return None
     return FIELD_VALUES.get(name)
@@ -1697,6 +1704,9 @@ class CaptureConfig:
     register_demo: bool = False
     forgot_password_send: bool = False
     otp_code: Optional[str] = None
+    reset_email: Optional[str] = None
+    reset_otp: Optional[str] = None
+    read_otp_from_queue: bool = False
     include_states: bool = False
 
 
@@ -2073,8 +2083,8 @@ def run_capture(
                         and config.forgot_password_send
                         and not rate_limited
                     ):
-                        extra = _capture_verify_otp_after_send(session, panel, config)
-                        if extra is not None:
+                        extras = _capture_verify_otp_after_send(session, panel, config)
+                        for extra in extras:
                             entries = [e for e in entries if e["key"] != extra["key"]]
                             entries.append(extra)
 
@@ -2281,18 +2291,68 @@ def _attempt_registration(session: Session, config: CaptureConfig) -> bool:
         return False
 
 
+def _latest_otp_from_queue(email: str) -> Optional[str]:
+    """Read the newest genuine reset code from the outbound email queue.
+
+    This is a read-only lookup against the backend's queued email job (the same
+    code that was emailed). Nothing is written to the database and the value is
+    never printed, so it cannot leak into logs.
+    """
+    backend_dir = REPO_ROOT / "backend"
+    script = r"""
+const path = require('node:path');
+const fs = require('node:fs');
+const backend = process.argv[1];
+const email = (process.argv[2] || '').toLowerCase();
+const mongoose = require(path.join(backend, 'node_modules', 'mongoose'));
+const envText = fs.readFileSync(path.join(backend, '.env'), 'utf8');
+const match = envText.match(/^\s*MONGO_URI\s*=\s*(.+)\s*$/m);
+if (!match) process.exit(2);
+const uri = match[1].trim().replace(/^["']|["']$/g, '');
+(async () => {
+  await mongoose.connect(uri, { serverSelectionTimeoutMS: 8000 });
+  const job = await mongoose.connection.db
+    .collection('emailjobs')
+    .findOne({ to: email, subject: /verification code/i }, { sort: { createdAt: -1 } });
+  if (!job) process.exit(3);
+  const code = ((job.text || '').match(/\b(\d{6})\b/) || [])[1];
+  if (code) process.stdout.write(code);
+  await mongoose.disconnect();
+  process.exit(code ? 0 : 3);
+})().catch(() => process.exit(4));
+"""
+    try:
+        completed = subprocess.run(
+            ["node", "-e", script, str(backend_dir), email],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    code = (completed.stdout or "").strip()
+    return code if re.fullmatch(r"\d{6}", code) else None
+
+
 def _capture_verify_otp_after_send(
     session: Session,
     panel: dict[str, str],
     config: CaptureConfig,
-) -> Optional[dict]:
+) -> list[dict]:
     """Send exactly one reset OTP from the real UI, then capture the OTP screen.
 
     The send happens here rather than during the forgot-password screenshot so the
     filled forgot-password form is captured before the app navigates away.
+
+    When a genuine reset code is supplied (``--reset-otp``) or read back from the
+    outbound email queue (``--otp-from-queue``), the code is entered so the app
+    issues its in-memory reset token and the guarded reset-password page can be
+    captured. The reset form itself is never submitted.
     """
     if not config.forgot_password_send:
-        return None
+        return []
+    email = config.reset_email or DEMO_REGISTRATION["email"]
+    otp_requested = bool(config.reset_otp or config.read_otp_from_queue)
     spec = PageSpec(
         "guest",
         "verify-otp",
@@ -2300,9 +2360,22 @@ def _capture_verify_otp_after_send(
         "Auth > Verify reset OTP",
         "/auth/verify-otp",
         skip_fill=True,
-        note="Reached after sending exactly one reset OTP to the demo account.",
+        note=f"Reached after sending exactly one reset OTP to {email}.",
+    )
+    reset_spec = PageSpec(
+        "guest",
+        "reset-password",
+        "Reset password",
+        "Auth > Reset password",
+        "/auth/reset-password",
+        skip_fill=True,
     )
     file_path = SCREENSHOT_DIR / spec.panel_key / f"{spec.panel_key}_{slugify(spec.slug)}.png"
+    reset_file = (
+        SCREENSHOT_DIR
+        / reset_spec.panel_key
+        / f"{reset_spec.panel_key}_{slugify(reset_spec.slug)}.png"
+    )
     page = session.page
 
     def skipped(reason: str) -> dict:
@@ -2315,38 +2388,111 @@ def _capture_verify_otp_after_send(
             note=reason,
         )
 
+    def reset_skipped(reason: str) -> dict:
+        return _entry_from_spec(
+            reset_spec,
+            panel,
+            route="/auth/forgot-password",
+            file_path=reset_file,
+            status="SKIPPED",
+            note=reason,
+        )
+
     try:
         session.navigate("/auth/forgot-password")
-        email = page.locator('input[formControlName="email"]').first
-        if email.count() and email.is_visible() and not email.input_value().strip():
-            email.fill(DEMO_REGISTRATION["email"])
+        email_input = page.locator('input[formControlName="email"]').first
+        if email_input.count() and email_input.is_visible() and not email_input.input_value().strip():
+            email_input.fill(email)
         if not after_fill_forgot_send(session):
-            return skipped(
-                "The single reset OTP request did not succeed; no retry was attempted."
-            )
+            return [
+                skipped(
+                    "The single reset OTP request did not succeed; no retry was attempted."
+                )
+            ]
         session.settle(extra_ms=1_200)
         if "/auth/verify-otp" not in page.url:
-            return skipped(
-                "The reset OTP was requested but the app did not open the OTP screen."
-            )
+            return [
+                skipped(
+                    "The reset OTP was requested but the app did not open the OTP screen."
+                )
+            ]
         # Do not navigate again: the reset email lives in Angular memory and a full
         # page load would drop it, so capture the screen the app already opened.
         ok, capture_note = capture_page(session, file_path, spec.full_page)
-        note = " ".join(part for part in (spec.note, capture_note) if part).strip()
-        return _entry_from_spec(
-            spec,
-            panel,
-            route="/auth/verify-otp",
-            file_path=file_path,
-            status="OK" if ok else "FAILED",
-            note=note if ok else (capture_note or "Screenshot capture failed."),
+        verify_note = " ".join(part for part in (spec.note, capture_note) if part).strip()
+        entries = [
+            _entry_from_spec(
+                spec,
+                panel,
+                route="/auth/verify-otp",
+                file_path=file_path,
+                status="OK" if ok else "FAILED",
+                note=verify_note if ok else (capture_note or "Screenshot capture failed."),
+            )
+        ]
+        if not otp_requested:
+            return entries
+
+        otp = (config.reset_otp or "").strip()
+        if not otp and config.read_otp_from_queue:
+            otp = _latest_otp_from_queue(email) or ""
+        if not re.fullmatch(r"\d{6}", otp):
+            entries.append(
+                reset_skipped(
+                    "No genuine reset code was available, so the guarded reset-password "
+                    "page could not be opened."
+                )
+            )
+            return entries
+
+        boxes = page.locator(".otp-box")
+        if boxes.count() < 6:
+            entries.append(
+                reset_skipped("The OTP boxes were not found on the verify screen.")
+            )
+            return entries
+        for index, digit in enumerate(otp):
+            boxes.nth(index).fill(digit)
+        verify_button = page.get_by_role("button", name=re.compile(r"verify|reset", re.I)).first
+        if verify_button.count() and verify_button.is_visible() and verify_button.is_enabled():
+            verify_button.click()
+        try:
+            page.wait_for_url(re.compile(r"/auth/reset-password"), timeout=20_000)
+        except PlaywrightTimeoutError:
+            entries.append(
+                reset_skipped(
+                    "The genuine reset code was entered but the app did not open the "
+                    "reset-password screen."
+                )
+            )
+            return entries
+        session.settle(extra_ms=600)
+        reset_ok, reset_capture_note = capture_page(session, reset_file, reset_spec.full_page)
+        source = (
+            "a genuine code read from the outbound email queue (read-only)"
+            if config.read_otp_from_queue and not config.reset_otp
+            else "a genuine code"
         )
+        reset_note = f"Reached after verifying {source}; the reset form is not submitted."
+        if reset_capture_note:
+            reset_note = f"{reset_note} {reset_capture_note}".strip()
+        entries.append(
+            _entry_from_spec(
+                reset_spec,
+                panel,
+                route="/auth/reset-password",
+                file_path=reset_file,
+                status="OK" if reset_ok else "FAILED",
+                note=reset_note if reset_ok else (reset_capture_note or "Screenshot capture failed."),
+            )
+        )
+        return entries
     except RateLimitError:
         raise
     except AuthLostError:
         raise
     except Exception as exc:
-        return skipped(f"Reset OTP screen was not captured: {session.sanitize(exc)}")
+        return [skipped(f"Reset OTP screen was not captured: {session.sanitize(exc)}")]
 
 
 # ---------------------------------------------------------------------------
@@ -2694,8 +2840,29 @@ def build_parser() -> argparse.ArgumentParser:
         "--forgot-password-send",
         action="store_true",
         help=(
-            "Send exactly one reset OTP to chetanpawar1876@gmail.com from the real "
-            "forgot-password form."
+            "Send exactly one reset OTP from the real forgot-password form. The "
+            "recipient defaults to the demo account and can be set with --reset-email."
+        ),
+    )
+    parser.add_argument(
+        "--reset-email",
+        default=os.environ.get("DEVPORTAL_RESET_EMAIL"),
+        help="Recipient email used by --forgot-password-send.",
+    )
+    parser.add_argument(
+        "--reset-otp",
+        default=os.environ.get("DEVPORTAL_RESET_OTP"),
+        help=(
+            "Genuine 6-digit reset code to enter after sending, so the guarded "
+            "reset-password page can be captured. Never guessed."
+        ),
+    )
+    parser.add_argument(
+        "--otp-from-queue",
+        action="store_true",
+        help=(
+            "Read the just-generated reset code back from the backend outbound email "
+            "queue (read-only; nothing is written) instead of passing --reset-otp."
         ),
     )
     parser.add_argument(
@@ -2721,6 +2888,9 @@ def main(argv: Optional[list[str]] = None) -> int:
         register_demo=bool(args.register_demo),
         forgot_password_send=bool(args.forgot_password_send),
         otp_code=args.otp,
+        reset_email=args.reset_email,
+        reset_otp=args.reset_otp,
+        read_otp_from_queue=bool(args.otp_from_queue),
         include_states=bool(args.include_states),
     )
 

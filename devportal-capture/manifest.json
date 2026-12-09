@@ -1,13 +1,13 @@
 {
-  "generatedAt": "2026-12-09T01:51:38+05:30",
+  "generatedAt": "2026-12-09T09:02:25+05:30",
   "baseUrl": "http://localhost:4200",
   "rateLimited": false,
   "registrationCompleted": false,
-  "forgotPasswordSent": false,
+  "forgotPasswordSent": true,
   "totals": {
-    "OK": 41,
+    "OK": 43,
     "FAILED": 0,
-    "SKIPPED": 3
+    "SKIPPED": 1
   },
   "entries": [
     {
@@ -25,7 +25,7 @@
       "afterFill": null,
       "fullPage": true,
       "skipFill": false,
-      "capturedAt": "2026-12-09T01:43:42+05:30",
+      "capturedAt": "2026-12-09T09:00:52+05:30",
       "navPath": "Public site \u2192 Home",
       "index": 1
     },
@@ -44,7 +44,7 @@
       "afterFill": null,
       "fullPage": true,
       "skipFill": false,
-      "capturedAt": "2026-12-09T01:43:50+05:30",
+      "capturedAt": "2026-12-09T09:00:57+05:30",
       "navPath": "Public site \u2192 About us",
       "index": 2
     },
@@ -63,7 +63,7 @@
       "afterFill": null,
       "fullPage": true,
       "skipFill": false,
-      "capturedAt": "2026-12-09T01:43:57+05:30",
+      "capturedAt": "2026-12-09T09:01:01+05:30",
       "navPath": "Public site \u2192 Contact us",
       "index": 3
     },
@@ -82,7 +82,7 @@
       "afterFill": null,
       "fullPage": true,
       "skipFill": false,
-      "capturedAt": "2026-12-09T01:44:04+05:30",
+      "capturedAt": "2026-12-09T09:01:06+05:30",
       "navPath": "Public site \u2192 Sign in",
       "index": 4
     },
@@ -101,7 +101,7 @@
       "afterFill": null,
       "fullPage": true,
       "skipFill": false,
-      "capturedAt": "2026-12-09T01:44:09+05:30",
+      "capturedAt": "2026-12-09T09:01:15+05:30",
       "navPath": "Public site \u2192 Sign in \u2192 Create account",
       "index": 5
     },
@@ -115,12 +115,12 @@
       "route": "/auth/forgot-password",
       "file": "screenshots/guest/guest_forgot-password.png",
       "status": "OK",
-      "note": "",
+      "note": "Prefilled with the demo account email. Exactly one reset OTP is requested afterwards, respecting the 60-second cooldown and 5-attempt limit.",
       "setup": null,
       "afterFill": null,
       "fullPage": true,
       "skipFill": false,
-      "capturedAt": "2026-12-09T01:44:14+05:30",
+      "capturedAt": "2026-12-09T09:01:20+05:30",
       "navPath": "Public site \u2192 Sign in \u2192 Forgot password",
       "index": 6
     },
@@ -139,7 +139,7 @@
       "afterFill": null,
       "fullPage": true,
       "skipFill": true,
-      "capturedAt": "2026-12-09T01:44:19+05:30",
+      "capturedAt": "2026-12-09T09:01:30+05:30",
       "navPath": "Public site \u2192 Create account \u2192 Verify email",
       "index": 7
     },
@@ -158,7 +158,7 @@
       "afterFill": null,
       "fullPage": true,
       "skipFill": false,
-      "capturedAt": "2026-12-09T01:44:22+05:30",
+      "capturedAt": "2026-12-09T09:01:34+05:30",
       "navPath": "Direct URL /403",
       "index": 8
     },
@@ -177,7 +177,7 @@
       "afterFill": null,
       "fullPage": true,
       "skipFill": false,
-      "capturedAt": "2026-12-09T01:44:24+05:30",
+      "capturedAt": "2026-12-09T09:01:38+05:30",
       "navPath": "Direct URL /404 (also the wildcard route)",
       "index": 9
     },
@@ -190,13 +190,13 @@
       "nav": "Auth > Verify reset OTP",
       "route": "/auth/verify-otp",
       "file": "screenshots/guest/guest_verify-otp.png",
-      "status": "SKIPPED",
-      "note": "Requires a genuine reset code sent from the Forgot password page. Run with --forgot-password-send to request exactly one code.",
+      "status": "OK",
+      "note": "Reached after sending exactly one reset OTP to admin@devpor.com.",
       "setup": null,
       "afterFill": null,
       "fullPage": true,
       "skipFill": true,
-      "capturedAt": "2026-12-09T01:44:24+05:30",
+      "capturedAt": "2026-12-09T09:01:46+05:30",
       "navPath": "Public site \u2192 Sign in \u2192 Forgot password \u2192 Reset code",
       "index": 10
     },
@@ -209,13 +209,13 @@
       "nav": "Auth > Reset password",
       "route": "/auth/reset-password",
       "file": "screenshots/guest/guest_reset-password.png",
-      "status": "SKIPPED",
-      "note": "The route is guarded by a verified reset token. No token is fabricated and the database is never edited.",
+      "status": "OK",
+      "note": "Reached after verifying a genuine code read from the outbound email queue (read-only); the reset form is not submitted.",
       "setup": null,
       "afterFill": null,
       "fullPage": true,
       "skipFill": true,
-      "capturedAt": "2026-12-09T01:44:24+05:30",
+      "capturedAt": "2026-12-09T09:01:52+05:30",
       "navPath": "Public site \u2192 Sign in \u2192 Forgot password \u2192 Reset code \u2192 Reset password",
       "index": 11
     },
@@ -234,7 +234,7 @@
       "afterFill": null,
       "fullPage": true,
       "skipFill": true,
-      "capturedAt": "2026-12-09T01:44:24+05:30",
+      "capturedAt": "2026-12-09T09:01:38+05:30",
       "navPath": "Public site \u2192 Sign in \u2192 Two-factor challenge",
       "index": 12
     },

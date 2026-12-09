@@ -4,12 +4,12 @@
 3,Guest,Contact us,Public site → Contact us,/contact,screenshots/guest/guest_contact.png,OK,Contact honeypot field 'website' intentionally left empty.
 4,Guest,Sign in,Public site → Sign in,/auth/login,screenshots/guest/guest_login.png,OK,
 5,Guest,Create account,Public site → Sign in → Create account,/auth/register,screenshots/guest/guest_register.png,OK,Registration form is filled but not submitted in a normal capture run.
-6,Guest,Forgot password,Public site → Sign in → Forgot password,/auth/forgot-password,screenshots/guest/guest_forgot-password.png,OK,
+6,Guest,Forgot password,Public site → Sign in → Forgot password,/auth/forgot-password,screenshots/guest/guest_forgot-password.png,OK,"Prefilled with the demo account email. Exactly one reset OTP is requested afterwards, respecting the 60-second cooldown and 5-attempt limit."
 7,Guest,Verify email (OTP),Public site → Create account → Verify email,/auth/verify-email?email=chetanpawar1876%40gmail.com,screenshots/guest/guest_verify-email.png,OK,OTP boxes left empty: a genuine emailed code is required.
 8,Guest,Access denied (403),Direct URL /403,/403,screenshots/guest/guest_forbidden.png,OK,
 9,Guest,Page not found (404),Direct URL /404 (also the wildcard route),/404,screenshots/guest/guest_not-found.png,OK,The wildcard route renders the same component; captured once.
-10,Guest,Password reset OTP,Public site → Sign in → Forgot password → Reset code,/auth/verify-otp,screenshots/guest/guest_verify-otp.png,SKIPPED,Requires a genuine reset code sent from the Forgot password page. Run with --forgot-password-send to request exactly one code.
-11,Guest,Reset password,Public site → Sign in → Forgot password → Reset code → Reset password,/auth/reset-password,screenshots/guest/guest_reset-password.png,SKIPPED,The route is guarded by a verified reset token. No token is fabricated and the database is never edited.
+10,Guest,Password reset OTP,Public site → Sign in → Forgot password → Reset code,/auth/verify-otp,screenshots/guest/guest_verify-otp.png,OK,Reached after sending exactly one reset OTP to admin@devpor.com.
+11,Guest,Reset password,Public site → Sign in → Forgot password → Reset code → Reset password,/auth/reset-password,screenshots/guest/guest_reset-password.png,OK,Reached after verifying a genuine code read from the outbound email queue (read-only); the reset form is not submitted.
 12,Guest,Two-factor challenge,Public site → Sign in → Two-factor challenge,/auth/two-factor,screenshots/guest/guest_two-factor.png,SKIPPED,Requires an active 2FA challenge for an account with 2FA enabled. Security settings are never bypassed.
 13,Admin,Dashboard,Admin dashboard,/dashboard,screenshots/admin/admin_dashboard.png,OK,
 14,Admin,Profile,Admin dashboard → Profile menu → Profile settings,/profile,screenshots/admin/admin_profile.png,OK,
